@@ -14,3 +14,4 @@ copy /y LICENSE bin\LICENSE.txt >nul
 start "" /wait bin\MatrixMulti.exe --test
 if errorlevel 1 (type obj\test.log & exit /b 1)
 type obj\test.log
+copy /y MatrixMulti.md bin\Readme.md >nul
