@@ -1,4 +1,4 @@
-﻿// Matrix 8x8 multi-bus output insert. Derived from the SDK matrix8x8 example.
+// Matrix 8x8 multi-bus output insert. Derived from the SDK matrix8x8 example.
 // See ../../LICENSE. No allocations, blocking calls, file access or UI in the audio loop.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -80,10 +80,14 @@ T_VBVMR_AudioCallbackStart startVM;
 T_VBVMR_AudioCallbackStop stopVM;
 bool loadVM(){
     if(dll)return true;
+#ifdef MATRIX_TEST_DRIVER
+    auto mod=LoadLibraryExW(L"MatrixTestRemote.dll",nullptr,LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+#else
     wchar_t dir[MAX_PATH]={};
     if(!GetEnvironmentVariableW(L"ProgramFiles(x86)",dir,MAX_PATH-64))return false;
     wcscat_s(dir,L"\\VB\\Voicemeeter\\VoicemeeterRemote64.dll");
     auto mod=LoadLibraryExW(dir,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+#endif
     if(!mod)return false;
 #define BIND(f,api) if(!(f=reinterpret_cast<decltype(f)>(GetProcAddress(mod,"VBVMR_" #api)))) {FreeLibrary(mod);return false;}
     BIND(loginVM,Login) BIND(logoutVM,Logout) BIND(getType,GetVoicemeeterType)

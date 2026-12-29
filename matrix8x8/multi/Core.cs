@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 
@@ -56,7 +57,7 @@ sealed partial class Session : IDisposable {
     }
     void Disconnect(){if(live)Audio.Disconnect();live=false;}
     public void Dispose(){Disconnect();}
-    void Push(){if(undo.Count>=256)undo=new Stack<Patch>(System.Linq.Enumerable.Reverse(System.Linq.Enumerable.Take(undo,128)));undo.Push(p.Copy());}
+    void Push(){if(undo.Count>=256)undo=new Stack<Patch>(undo.Take(128).Reverse());undo.Push(p.Copy());}
     void Store(int i,string name){
         var q=p.Copy();q.name=name??(slots[i]!=null?slots[i].name:"方案 "+(i+1));
         q.Save(Patch.Slot(i));slots[i]=q;selected=i;

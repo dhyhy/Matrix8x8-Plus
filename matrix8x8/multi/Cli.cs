@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -109,8 +109,9 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
 #endif
         var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,file);
         if(!File.Exists(path))throw new FileNotFoundException("找不到同目录的 "+file);
+        // Shell launch keeps the resident core from inheriting the calling script's stdout pipe.
         using(var p=Process.Start(new ProcessStartInfo(path,"--serve"){
-            UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,
+            UseShellExecute=true,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,
             WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory
         })){if(p==null)throw new IOException("不能启动核心");}
     }

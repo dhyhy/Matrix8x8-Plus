@@ -28,6 +28,13 @@ try {
     Assert-RejectedCommand set A3 1 1 NaN
     Assert-RejectedCommand set A3 0 1 50
     Assert-RejectedCommand set A3 1 1 101
+    $core = Invoke-TestCommand start
+    Assert-CommandResult ($core.running -and $core.connected -and $core.corePid -gt 0) 'headless connect'
+    $next = Invoke-TestCommand start
+    Assert-CommandResult ($next.corePid -eq $core.corePid) 'idempotent start'
+    Assert-CommandResult ((Invoke-TestCommand status).data.blocks -gt 0) 'native callbacks without GUI'
+    Assert-CommandResult (-not (Invoke-TestCommand disconnect).connected) 'disconnect'
+    Assert-CommandResult ((Invoke-TestCommand connect).corePid -eq $core.corePid) 'resume same process'
     $hostApp = Start-Process -FilePath .\obj\TestDesk.exe -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 650
     Assert-CommandResult ((Invoke-TestCommand status).running) 'attached'
@@ -50,6 +57,15 @@ try {
     Assert-CommandResult ((Invoke-TestCommand get A3 5 1).data[0].percent -eq 0) 'reset'
     Invoke-TestCommand import $path | Out-Null
     Assert-CommandResult ((Invoke-TestCommand get A3 5 1).data[0].percent -eq 20) 'xml round trip'
+    Start-Sleep -Milliseconds 700
+    $snapshot = Get-Content (Join-Path $env:MATRIX_TEST_DIR 'gui-state.json') -Raw | ConvertFrom-Json
+    Assert-CommandResult ($snapshot.corePid -eq $core.corePid -and $snapshot.connected -and $snapshot.data.g[132] -eq 0.2) 'GUI mirrors core'
+    $closeFlag=Join-Path $env:MATRIX_TEST_DIR 'close-view'
+    Set-Content -LiteralPath $closeFlag -Value 'close isolated test GUI'
+    Assert-CommandResult ($hostApp.WaitForExit(4500) -and $hostApp.ExitCode -eq 0) 'normal GUI exit'
+    Remove-Item -LiteralPath $closeFlag
+    $after = Invoke-TestCommand status
+    Assert-CommandResult ($after.connected -and $after.corePid -eq $core.corePid) 'audio survives GUI exit'
     $processes = foreach ($n in 1..6) {
         Start-Process -FilePath $cli -ArgumentList 'set','A2',$n,'1',($n*10) -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:MATRIX_TEST_DIR "result-$n.txt")
     }
@@ -59,10 +75,24 @@ try {
     foreach($n in 1..6){
         Assert-CommandResult ((Invoke-TestCommand get A2 $n 1).data[0].percent -eq ($n*10)) 'serialized updates'
     }
+    $last = Invoke-TestCommand status
+    Assert-CommandResult ($last.connected -and $last.data.blocks -gt $after.data.blocks) 'still processing'
+    Remove-Item -LiteralPath (Join-Path $env:MATRIX_TEST_DIR 'gui-state.json')
+    $hostApp = Start-Process -FilePath .\obj\TestDesk.exe -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 950
+    $again = Get-Content (Join-Path $env:MATRIX_TEST_DIR 'gui-state.json') -Raw | ConvertFrom-Json
+    Assert-CommandResult ($again.corePid -eq $core.corePid -and $again.connected -and $again.data.g[64] -eq 0.1) 'reopen with active audio'
+    Set-Content -LiteralPath $closeFlag -Value 'close again'
+    Assert-CommandResult ($hostApp.WaitForExit(4500) -and $hostApp.ExitCode -eq 0) 'normal GUI re-exit'
+    Assert-CommandResult (-not (Invoke-TestCommand stop).running) 'stop'
+    $other = Invoke-TestCommand start --offline
+    Assert-CommandResult ($other.running -and !$other.connected) 'offline startup'
+    Assert-CommandResult ((Invoke-TestCommand get A3 5 1).data[0].percent -eq 20) 'restart restore'
 }finally{
+    Invoke-TestCommand stop | Out-Null
     if($null -ne $hostApp -and !$hostApp.HasExited){
         if (-not $hostApp.CloseMainWindow() -or -not $hostApp.WaitForExit(2000)){$hostApp.Kill();$hostApp.WaitForExit()}
     }
 }
 Assert-CommandResult ((Invoke-TestCommand get A3 5 1).data[0].percent -eq 20) 'persistent on exit'
-Write-Output 'CLI tests OK: offline, GUI/IPC, UTF-8 names, slot load/save, batch validation, undo, import/export, concurrent calls, restart'
+Write-Output 'CLI tests OK: independent start/stop, native OUT test device, GUI sync and exit, offline, GUI/IPC, UTF-8 names, slot load/save, batch validation, undo, import/export, concurrent calls, restart'

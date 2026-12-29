@@ -24,4 +24,6 @@ copy /y MatrixMulti.md bin\Readme.md >nul
 "%CSC%" %CS% /define:CLI_TEST /target:winexe /main:Desk /out:obj\TestDesk.exe %BASE% %UI% || exit /b 1
 "%CSC%" %CS% /define:CLI_TEST /target:exe /main:Cli /out:obj\TestCLI.exe %BASE% || exit /b 1
 "%CSC%" %CS% /define:CLI_TEST /target:winexe /main:Core /out:obj\TestCore.exe %BASE% || exit /b 1
+%CPP% /LD matrix8x8\multi\TestRemote.cpp /Foobj\TestRemote.obj /Feobj\MatrixTestRemote.dll || exit /b 1
+%CPP% /LD /DMATRIX_TEST_DRIVER matrix8x8\multi\Engine.cpp /Foobj\TestEngine.obj /Feobj\MatrixAudio.dll || exit /b 1
 pwsh -NoProfile -File matrix8x8\multi\Test-Cli.ps1 || exit /b 1

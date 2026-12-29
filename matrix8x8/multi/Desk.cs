@@ -28,6 +28,7 @@ sealed partial class Desk:Form {
     string[] bus=Patch.buses;
     readonly Session local;
     string lastSnapshot="",lastWarning="";
+    long fileVersion=-1;
     bool coreRunning;
     public Desk(bool test){
         Text="Matrix 8×8 Multi    /    Voicemeeter Potato";
@@ -62,7 +63,10 @@ sealed partial class Desk:Form {
             raw=Cli.Send(new[]{"snapshot"},true);
             if(raw==null)return;
             if(raw==""){
-                if(!coreRunning)return;
+                long stamp=0;
+                for(int i=-1;i<8;i++)stamp=unchecked(stamp*31+File.GetLastWriteTimeUtc(Patch.Slot(i)).Ticks);
+                if(!coreRunning&&stamp==fileVersion)return;
+                fileVersion=stamp;
                 raw=Request("snapshot");
             }
         }
@@ -89,6 +93,9 @@ sealed partial class Desk:Form {
     }
     void Tick(object sender,EventArgs e){
         if(note!=""&&Environment.TickCount-expires>=0){note="";Invalidate();}
+#if CLI_TEST
+        if(File.Exists(Path.Combine(Patch.Dir,"close-view"))){Close();return;}
+#endif
         if(Enabled)Safe(()=>Sync(true));
     }
     void ToggleAudio(){
