@@ -1,4 +1,4 @@
-// Matrix 8x8 multi-bus output insert. Derived from the SDK matrix8x8 example.
+﻿// Matrix 8x8 multi-bus output insert. Derived from the SDK matrix8x8 example.
 // See ../../LICENSE. No allocations, blocking calls, file access or UI in the audio loop.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -11,7 +11,7 @@
 
 namespace {
 constexpr int N=64, chunk=512;
-struct Patch { float v[N][N]; };
+struct Patch { float v[N][8]; };
 struct Mixer {
     Patch pending{}, goal{}, current{};
     float input[N][chunk]{};
@@ -19,12 +19,11 @@ struct Mixer {
     std::atomic<bool> changed{false};
     int remaining=0;
 
-    void publish(const float *g, int enabled) {
+    void publish(const float *g) {
         Patch p{};
         for(int d=0;d<N;d++){
-            if(!(enabled & (1<<(d/8)))) {p.v[d][d]=1;continue;}
-            for(int s=0;s<N;s++){
-                float val=g[d*N+s];
+            for(int s=0;s<8;s++){
+                float val=g[d*8+s];
                 p.v[d][s]=std::isfinite(val)?std::clamp(val,0.f,1.f):0.f;
             }
         }
@@ -52,10 +51,10 @@ struct Mixer {
             for(int d=0;d<N;d++){
                 auto out=dst[d]+pos;
                 std::fill_n(out,n,0.f);
-                for(int s=0;s<N;s++){
+                for(int s=0;s<8;s++){
                     float &a=current.v[d][s];
                     float z=goal.v[d][s];
-                    const float *in=input[s];
+                    const float *in=input[(d/8)*8+s];
                     if(a==z || !remaining){
                         if(z!=0)for(int k=0;k<n;k++)out[k]+=in[k]*z;
                     }else{
@@ -109,7 +108,7 @@ long __stdcall callback(void*,long cmd,void *data,long){
 }
 }
 #define EXPORT extern "C" __declspec(dllexport)
-EXPORT void SetPatch(const float *g,int enabled){mixer.publish(g,enabled);}
+EXPORT void SetPatch(const float *g){mixer.publish(g);}
 EXPORT void Disconnect(){
     if(started){stopVM();started=false;}
     if(registered){unreg();registered=false;}
@@ -137,7 +136,7 @@ EXPORT int Blocks(){return count.load();}
 #include <cstdio>
 int main(){
     constexpr int F=1024;
-    static float x[N][F],y[N][F],g[N*N];
+    static float x[N][F],y[N][F],g[N*8];
     VBVMR_T_AUDIOBUFFER buf{};
     buf.audiobuffer_nbi=buf.audiobuffer_nbo=N;
     buf.audiobuffer_nbs=F;buf.audiobuffer_sr=48000;
@@ -145,24 +144,24 @@ int main(){
         buf.audiobuffer_r[i]=x[i];buf.audiobuffer_w[i]=y[i];
         std::fill_n(x[i],F,(i+1)/128.f);
     }
-    g[1]=1;g[1*N+1]=.25f;g[1*N+2]=.5f;
-    g[16*N+20]=1;g[17*N+21]=1;g[19*N+19]=1;g[19*N+0]=.25f;
-    g[63*N+18]=1;
-    SetPatch(g,1|4|128);mixer.init();
+    // All 64 inputs are active at once. Different permutation on each page.
+    for(int d=0;d<N;d++)g[d*8+(d+d/8)%8]=1;
+    SetPatch(g);mixer.init();
     auto run=[&]{callback(nullptr,VBVMR_CBCOMMAND_BUFFER_OUT,&buf,0);};
     run();
+    for(int d=0;d<N;d++)for(int k=0;k<F;k++)
+        assert(y[d][k]==x[(d/8)*8+(d+d/8)%8][k]);
+    // Send A3 IN5 to two outputs and combine with IN6 on the second.
+    std::fill_n(g+16*8,8*8,0.f);
+    g[16*8+4]=1;g[17*8+4]=.25f;g[17*8+5]=.5f;
+    SetPatch(g);run();
+    assert(y[16][0]>x[18][0] && y[16][0]<x[20][0]);
     for(int k=0;k<F;k++){
-        assert(y[0][k]==x[1][k] && y[1][k]==x[1][k]*.25f+x[2][k]*.5f);
-        assert(y[16][k]==x[20][k] && y[17][k]==x[21][k] && y[18][k]==0);
-        assert(y[19][k]==x[19][k]+x[0][k]*.25f && y[63][k]==x[18][k]);
-        for(int i=0;i<N;i++) if(i/8!=0&&i/8!=2&&i/8!=7) assert(y[i][k]==x[i][k]);
+        for(int d=0;d<N;d++)if(d/8!=2)assert(y[d][k]==x[(d/8)*8+(d+d/8)%8][k]);
+        if(k>=480)assert(y[16][k]==x[20][k] && y[17][k]==x[20][k]*.25f+x[21][k]*.5f && y[18][k]==0);
     }
-    SetPatch(g,0);run();
-    assert(y[0][0]>x[0][0]&&y[0][0]<x[1][0]);
-    for(int i=0;i<N;i++)assert(y[i][480]==x[i][480]);
-    SetPatch(g,1|4|128);mixer.init();
     for(int i=0;i<N;i++)buf.audiobuffer_w[i]=x[i];
-    run();assert(x[19][0]==20/128.f+.25f/128.f);
-    puts("DSP OK: 64-channel OUT, 3 simultaneous buses, fan-out, sums, mute, bypass, ramp, in-place");
+    run();assert(x[16][0]==21/128.f && x[1][0]==2/128.f);
+    puts("DSP OK: all 8 independent BUS matrices, 64 concurrent inputs, fan-out, sums, mute, ramp, in-place");
 }
 #endif
