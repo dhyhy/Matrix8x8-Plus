@@ -44,7 +44,7 @@ struct BassSend {
             one.configure(sr,hz);two.configure(sr,hz);
         }
         // Duck immediately on original LFE even between control polls.
-        for(int i=0;i<n;i++)if(std::abs(lfe[i])>0.0001f){target.amount=0;break;}
+        for(int i=0;i<n;i++)if(lfe[i]!=0.f){target.amount=0;break;}
         float up=1.f/(sr*0.5f),down=1.f/(sr*.015f);
         for(int i=0;i<n;i++){
             mix+=std::clamp(target.amount-mix,-down,up);
@@ -166,13 +166,13 @@ EXPORT void SetBass(int hz,float amount){
     bassTarget.store(BassParams{std::clamp(hz,40,180),std::isfinite(amount)?std::clamp(amount,0.f,1.f):0.f});
 }
 // Always called by the core control thread, never by the audio callback.
-EXPORT int InputMask(int virtualStrip,float threshold){
+EXPORT int NonzeroInputMask(int virtualStrip){
     if(!started||virtualStrip<0||virtualStrip>2||refresh()<0)return -1;
     int mask=0;
     for(int i=0;i<8;i++){
         float value=0;
         if(getLevel(0,10+virtualStrip*8+i,&value)!=0||!std::isfinite(value)||value<0)return -1;
-        if(value>=threshold)mask|=1<<i;
+        if(value>0.f)mask|=1<<i;
     }
     return mask;
 }
@@ -248,6 +248,7 @@ int main(){
     assert(bass>.07&&mid<.0001);
     g[19*8+3]=0;SetPatch(g);assert(tone(60)==0);
     g[19*8+3]=1;SetPatch(g);assert(tone(60)>.07);
+    std::fill_n(x[19],F,-1e-8f);run();assert(y[19][F-1]==-1e-8f);
     std::fill_n(x[19],F,.3f);run();assert(y[19][F-1]==.3f);
     SetBass(120,0);run();
     for(int i=0;i<N;i++)buf.audiobuffer_w[i]=x[i];

@@ -51,7 +51,8 @@ API VBVMR_GetLevel(long mode,long ch,float* value){
         if(!_wfopen_s(&fp,dir,L"r")){fscanf_s(fp,"%d",&mask);fclose(fp);}
     }
     if(mask<0)return -3;
-    *value=ch<18&&(mask&(1<<(ch-10)))?.1f:0.f;
+    // Flag 256 simulates extremely low but nonzero digital content.
+    *value=ch<18&&(mask&(1<<(ch-10)))?((mask&256)?1e-8f:.1f):0.f;
     return 0;
 }
 #pragma comment(linker,"/export:VBVMR_GetLevel")

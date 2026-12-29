@@ -12,7 +12,7 @@ static class Audio {
     [DllImport(Dll)] internal static extern void Disconnect();
     [DllImport(Dll)] internal static extern int State();
     [DllImport(Dll)] internal static extern int Blocks();
-    [DllImport(Dll)] internal static extern int InputMask(int strip,float threshold);
+    [DllImport(Dll)] internal static extern int NonzeroInputMask(int strip);
     [DllImport(Dll)] internal static extern void SetBass(int hz,float amount);
 }
 

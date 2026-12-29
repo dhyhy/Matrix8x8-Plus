@@ -12,6 +12,8 @@ sealed partial class Desk {
         public string route{get;set;}
         public int remainingMs{get;set;}
         public int activeMask{get;set;}
+        public int lockMask{get;set;}
+        public string detection{get;set;}
     }
     AutoInfo auto=new AutoInfo();
     AutoDialog autoWindow;
@@ -57,7 +59,27 @@ sealed partial class Desk {
     }
     sealed class AutoDialog:Form {
         readonly ComboBox mode=new ComboBox(),source=new ComboBox(),native=new ComboBox(),mix=new ComboBox();
-        readonly NumericUpDown threshold=new NumericUpDown(),wait=new NumericUpDown(),unlock=new NumericUpDown(),freq=new NumericUpDown(),gain=new NumericUpDown();
+        readonly NumericUpDown wait=new NumericUpDown(),unlock=new NumericUpDown(),freq=new NumericUpDown(),gain=new NumericUpDown();
+        readonly ChannelLights lights=new ChannelLights();
+        sealed class ChannelLights:Control{
+            int active,held;
+            public ChannelLights(){DoubleBuffered=true;TabStop=false;}
+            internal void UpdateMask(int mask,int memory){
+                if(active==mask&&held==memory)return;
+                active=mask;held=memory;Invalidate();
+            }
+            protected override void OnPaint(PaintEventArgs e){
+                e.Graphics.Clear(bg);
+                for(int i=0;i<8;i++){
+                    int bit=1<<i,x=i*Width/8;
+                    bool on=(active&bit)!=0,previous=(held&bit)!=0;
+                    Rectangle r=new Rectangle(x,1,(i+1)*Width/8-x-2,Height-2);
+                    using(var b=new SolidBrush(on?mint:previous?warn:panel))e.Graphics.FillRectangle(b,r);
+                    TextRenderer.DrawText(e.Graphics,(i+1).ToString(),Font,r,on||previous?bg:grey,
+                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+                }
+            }
+        }
         readonly Label heading=new Label(),detail=new Label(),status;
         readonly Dictionary<Control,Label> captions=new Dictionary<Control,Label>();
         readonly Timer helpTimer=new Timer{Interval=45};
@@ -119,12 +141,12 @@ sealed partial class Desk {
             if(field==remove)return "移除选中的上混配置，保留备份。不会关闭当前上混，也不会删除主窗口中的矩阵预设。";
             if(field==mode)return "“A3 低音补偿”只给低音炮补低频，后环绕保持原样。“切换整套预设”会同时切换全部 8 个 BUS 的路由。";
             if(field==source)return "选择播放软件使用的虚拟输入。VAIO、AUX、VAIO3 分别对应三条虚拟输入。检测读取推子前的电平，调推子不会改变判断。";
-            if(field==threshold)return "声道达到这个电平就算有声。数值越低越灵敏，例如 −60 比 −50 更容易检测到微弱声音。底噪触发误判时可适当调高。";
+            if(field==lights)return "绿色表示当前电平非零。橙色表示最近触发原生锁定、现在已静音的声道。这里显示后台正在检测的输入，暂停或关闭时不采样。";
             if(field==wait)return "未锁定时，只有前方左、右声道中的一路或两路持续有声达到这段时间才上混。全静音会重新计时。调长可减少误切。";
-            if(field==unlock)return "8 路电平连续低于门限这么久，才解除原生锁定。静音时保持当前路由，恢复播放后再判断。调长可避免短暂停顿解锁。";
+            if(field==unlock)return "8 路电平均为零并持续这么久，才解除原生锁定。静音时保持当前路由，恢复播放后再判断。调长可避免短暂停顿解锁。";
             if(field==freq)return "控制送给 A3 低音炮的频率范围。高于这个频率的声音会逐渐衰减。可先用 120 Hz，调低会减少送入的中低频。";
             if(field==gain)return "只调节从左右声道补到 A3 OUT 4 的低音，不改变原生 LFE。越接近 0 dB，补偿越响。建议从 −12 dB 开始。";
-            if(field==native)return "第 3–8 路中任一路达到门限时，立即调用这套多声道路由并锁定。请选择已保存的槽位，且与上混预设不同。";
+            if(field==native)return "第 3–8 路中任一路电平非零时，立即调用这套多声道路由并锁定。请选择已保存的槽位，且与上混预设不同。";
             if(field==mix)return "只有前方左右声道活动并达到等待时间后，调用这套立体声上混路由。请选择另一个已保存的槽位，空位不能调用。";
             if(field==off)return "立即关闭自动检测和低音补偿，保留当前矩阵。已保存的预设和上次使用的参数都会保留。";
             if(field==cancel)return "关闭窗口，不应用下方参数。已另存、更新或删除的配置仍会保留这些更改。";
@@ -151,6 +173,8 @@ sealed partial class Desk {
         internal void UpdateStatus(Desk owner){
             status.Text="当前  ·  "+owner.AutoSummary();
             status.ForeColor=owner.AutoColor;
+            lights.UpdateMask(owner.auto.activeMask,owner.auto.lockMask);
+            captions[lights].Text="声道活动  ·  "+owner.auto.settings.source;
         }
         internal void TestHelp(){
             foreach(var pair in captions){
@@ -175,7 +199,7 @@ sealed partial class Desk {
             Check(gain.Value==-16&&command==null,"Recall draft without enabling");
             AutoProfiles.Remove("夜间低音");ReloadNames(null);Fill(initial);
             Check(!update.Enabled&&gain.Value==initial.gain&&profiles.Items.Count==1,"Delete profile");
-            ShowHelp(threshold.Location);
+            ShowHelp(lights.Location);
         }
         protected override void Dispose(bool disposing){
             if(disposing)helpTimer.Dispose();
@@ -184,7 +208,7 @@ sealed partial class Desk {
         AutoSettings Draft(){
             var c=new AutoSettings{
                 mode=mode.SelectedIndex==0?"sub":"presets",source=source.Text,
-                threshold=(int)threshold.Value,hold=(int)(wait.Value*1000),reset=(int)(unlock.Value*1000),
+                hold=(int)(wait.Value*1000),reset=(int)(unlock.Value*1000),
                 hz=(int)freq.Value,gain=(int)gain.Value,native=native.SelectedIndex+1,upmix=mix.SelectedIndex+1
             };
             if(c.mode=="sub"&&c.native==c.upmix){c.native=initial.native;c.upmix=initial.upmix;}
@@ -192,7 +216,7 @@ sealed partial class Desk {
         }
         void Fill(AutoSettings c){
             mode.SelectedIndex=c.mode=="sub"?0:1;source.SelectedItem=c.source;
-            threshold.Value=c.threshold;wait.Value=c.hold/1000m;unlock.Value=c.reset/1000m;
+            wait.Value=c.hold/1000m;unlock.Value=c.reset/1000m;
             freq.Value=c.hz;gain.Value=c.gain;
             native.SelectedIndex=c.native-1;mix.SelectedIndex=c.upmix-1;
             RefreshMode();
@@ -231,7 +255,7 @@ sealed partial class Desk {
             var title=Caption("自动上混",22,15,99,ink);title.Font=new Font(Font.FontFamily,20,FontStyle.Bold,GraphicsUnit.Pixel);
             status=Caption("",122,15,434,grey);status.TextAlign=ContentAlignment.MiddleRight;
             status.Font=new Font(Font.FontFamily,12,GraphicsUnit.Pixel);
-            Caption("检测到第 3–8 路有声就锁定原生，连续静音后才重新判断。",22,47,542,grey);
+            Caption("第 3–8 路任一路电平非零就锁定原生，8 路连续为零后解锁。",22,47,542,grey);
             captions.Add(profiles,Caption("上混配置",23,81,74,grey));
             profiles.Bounds=new Rectangle(100,81,208,30);profiles.DropDownStyle=ComboBoxStyle.DropDownList;
             profiles.FlatStyle=FlatStyle.Flat;profiles.BackColor=dim;profiles.ForeColor=ink;Controls.Add(profiles);
@@ -241,7 +265,7 @@ sealed partial class Desk {
             Field(mode,"处理方式",23,80,259);mode.Items.AddRange(new object[]{"A3 低音补偿","切换整套预设"});
             Field(source,"检测来源 · 推子前",297,80,258);source.Items.AddRange(AutoSettings.Sources);
             source.SelectedItem=cfg.source;mode.SelectedIndex=cfg.mode=="sub"?0:1;
-            Num(threshold,"活动门限  /  dBFS",23,154,165,-100,-10,cfg.threshold);
+            Field(lights,"声道活动  ·  "+cfg.source,23,154,165);
             Num(wait,"上混等待  /  秒",205,154,165,0,600,cfg.hold,true);
             Num(unlock,"静音解锁  /  秒",387,154,168,0,600,cfg.reset,true);
             wait.Minimum=unlock.Minimum=.1m;

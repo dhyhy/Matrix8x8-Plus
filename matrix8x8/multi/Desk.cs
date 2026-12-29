@@ -41,6 +41,16 @@ sealed partial class Desk:Form {
         if(test)local=new Session();
         else Request("start","--offline");
         Sync(false);
+        if(!test&&auto.detection!="nonzero"){
+            bool reconnect=live;
+            if(MessageBox.Show("当前后台仍在使用旧版活动门限。切换到新版非零检测需要重启 MatrixCore，音频会短暂中断。现在切换吗？选择“否”会保留原后台并退出新版窗口。",
+                "切换检测方式",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){
+                Shown+=(s,e)=>Close();return;
+            }
+            Request("stop");
+            if(reconnect)Request("start");else Request("start","--offline");
+            Sync(false);
+        }
         timer.Tick+=Tick;timer.Start();
         Resize+=(s,e)=>Invalidate();
         MouseLeave+=(s,e)=>{hover=-1;Invalidate();};
@@ -338,7 +348,7 @@ sealed partial class Desk:Form {
             form.Apply("auto","sub");
             form.Act(200,false);
             Check(!form.auto.settings.enabled,"GUI manual recall exits auto");
-            form.auto.settings.enabled=true;form.auto.state="stereo";form.auto.route="upmix";
+            form.auto.settings.enabled=true;form.auto.state="stereo";form.auto.route="upmix";form.auto.activeMask=3;
             form.live=true;form.p.page=2;form.note="";form.slots[1]=null;
             int gate=Patch.Id(2,3,3);form.p.g[gate]=0;
             Check(!form.FilterRoute&&form.AutoSummary().Contains("0%"),"Muted supplement feedback");

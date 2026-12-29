@@ -22,19 +22,21 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
 ### 判断规则
 
-默认读取 VAIO 推子前的 8 路电平，可改为 AUX 或 VAIO3。门限为 −55 dBFS。
+默认读取 VAIO 推子前的 8 路电平，可改为 AUX 或 VAIO3。以 Voicemeeter API 返回的线性电平为准，读数大于零就算有信号。读数无效时暂停检测。绿色指示灯代表当前有信号，橙色代表最近触发原生锁定、现在已静音的声道。关闭或暂停检测时不采样。
 
-- 第 3–8 路任一路达到门限，立即切回原生并锁定。即使之后仅有左右声道活动，仍保持原生。
-- 全部低于门限时，保持当前路由。连续静音 5 秒解除原生锁定。静音期间不会触发上混，静音也会清空立体声等待计时。
+- 第 3–8 路任一路读数大于零，立即切回原生并锁定。即使之后仅有左右声道活动，仍保持原生。
+- 8 路读数全部为零时，保持当前路由。连续静音 5 秒解除原生锁定。静音期间不会触发上混，静音也会清空立体声等待计时。
 - 未锁定时，仅第 1 或 2 路有活动且持续 15 秒，才启用低音补偿或调用上混预设。
 
 判断依据是电平，无法读取影片的声道格式。长静音后如果多声道影片仅有前两路连续响满 15 秒，可能暂时触发补偿。可延长静音解锁时间或上混等待时间。配置保存在“文档\Matrix8x8-Multi\AutoMix.json”，锁定与暂停状态只在本次连接有效。
+
+极弱的残留信号也会算作活动。如果一直无法解锁，可看绿色指示灯定位哪一路没有归零。旧配置中的 threshold 字段会被忽略。旧脚本仍可传入原有范围的 `--threshold`，程序会返回提示并忽略该参数。新版核心的 `auto status` 返回 detection 为 nonzero，lockMask 标记最近触发原生锁定的声道。
 
 ### 命令行示例
 
 ```powershell
 .\MatrixCLI.exe start --offline
-.\MatrixCLI.exe auto sub --source VAIO --threshold -55 --hold 15000 --reset 5000 --hz 120 --gain -12
+.\MatrixCLI.exe auto sub --source VAIO --hold 15000 --reset 5000 --hz 120 --gain -12
 .\MatrixCLI.exe connect
 .\MatrixCLI.exe auto status
 ```

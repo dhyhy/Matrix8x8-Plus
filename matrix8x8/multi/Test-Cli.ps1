@@ -108,6 +108,25 @@ try {
     Assert-RejectedCommand auto sub --threshold -300
     Assert-CommandResult ((Read-Auto).state -eq 'off') 'invalid settings leave state unchanged'
     $before=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')
+    Set-TestSignal 259
+    $legacy=Invoke-TestCommand auto sub --threshold -55 --hold 150 --reset 500
+    Assert-CommandResult ($legacy.warning -match 'threshold' -and $legacy.autoMix.detection -eq 'nonzero') 'legacy CLI threshold retired'
+    Assert-CommandResult ((Wait-AutoState stereo).activeMask -eq 3) 'tiny left and right trigger stereo'
+    foreach($bit in 4,8,16,32,64,128){
+        Set-TestSignal (256 + $bit)
+        Start-Sleep -Milliseconds 110
+        $s=Wait-AutoState multichannel
+        Assert-CommandResult ($s.lockMask -eq $bit -and $s.activeMask -eq $bit -and $s.route -eq 'native') 'tiny activity on each non-front channel'
+    }
+    Set-TestSignal 257
+    Start-Sleep -Milliseconds 600
+    $s=Read-Auto
+    Assert-CommandResult ($s.locked -and $s.lockMask -eq 128 -and $s.activeMask -eq 1) 'tiny level keeps lock with remembered channel'
+    Set-TestSignal 0
+    Start-Sleep -Milliseconds 700
+    $s=Read-Auto
+    Assert-CommandResult (!$s.locked -and $s.lockMask -eq 0 -and $s.state -eq 'silent') 'exact zero unlocks and clears lights'
+    Write-Output 'Zero detection OK: 1e-8 on channels 1-8, digital silence, native lock history, legacy option'
     Set-TestSignal 0
     Invoke-TestCommand auto sub --hold 400 --reset 1000 | Out-Null
     Start-Sleep -Milliseconds 600
@@ -168,6 +187,10 @@ try {
     Assert-CommandResult ((Read-Auto).state -eq 'off') 'manual takeover persisted'
     $matrixHash=(Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')).Hash
     Invoke-TestCommand auto save '低音 测试' | Out-Null
+    $profile=Join-Path $env:MATRIX_TEST_DIR 'AutoProfiles\mix-低音 测试.json'
+    $saved=Get-Content -Raw -LiteralPath $profile
+    Assert-CommandResult ($saved -notmatch 'threshold') 'new profile omits threshold'
+    [IO.File]::WriteAllText($profile,$saved.Insert(1,'"threshold":-55,'))
     Assert-CommandResult ((Invoke-TestCommand auto list).data[0] -eq '低音 测试') 'independent template list'
     Assert-CommandResult ((Read-Auto).state -eq 'off') 'save does not enable'
     Assert-RejectedCommand auto save '../bad'

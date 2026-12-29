@@ -30,7 +30,8 @@ static class Cli {
   auto list                     列出单独保存的上混配置
   auto save 名称                 只保存当前上混参数
   auto load 名称                 调用参数并启用自动上混
-  auto sub --source VAIO --threshold -55 --hold 15000 --reset 5000 --hz 120 --gain -12
+  auto sub --source VAIO --hold 15000 --reset 5000 --hz 120 --gain -12
+  以推子前的非零电平判定活动。activeMask 表示当前有声的通道，lockMask 表示最近触发原生锁定的通道。
   start                         启动后台核心并接通 Voicemeeter
   start --offline               启动核心，暂不接通音频，已连接时保持原状
   stop                          断开音频并退出后台核心

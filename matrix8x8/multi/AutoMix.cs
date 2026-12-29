@@ -9,22 +9,22 @@ using System.Web.Script.Serialization;
 sealed class AutoSettings {
     public bool enabled=false;
     public string mode="sub",source="VAIO";
-    public int native=1,upmix=2,threshold=-55,hold=15000,reset=5000,hz=120,gain=-12;
+    public int native=1,upmix=2,hold=15000,reset=5000,hz=120,gain=-12;
     public AutoSettings Copy(){return (AutoSettings)MemberwiseClone();}
     public static readonly string[] Sources={"VAIO","AUX","VAIO3"};
     public static string FileName{get{return Path.Combine(Patch.Dir,"AutoMix.json");}}
     public void Validate(){
         if((mode!="sub"&&mode!="presets")||Array.IndexOf(Sources,source)<0||
             native<1||native>8||upmix<1||upmix>8||native==upmix||
-            threshold< -100||threshold> -10||hold<100||hold>600000||
+            hold<100||hold>600000||
             reset<100||reset>600000||hz<40||hz>180||gain< -36||gain>0)
-            throw new ArgumentException("请检查输入、两个不同的预设、门限 -100 至 -10、等待和解锁 100–600000 ms、低通 40–180 Hz、增益 -36 至 0 dB。");
+            throw new ArgumentException("请检查输入、两个不同的预设、等待和解锁 100–600000 ms、低通 40–180 Hz、增益 -36 至 0 dB。");
     }
     public string[] EnableCommand(){
         Validate();
         var a=new List<string>{"auto",mode};
         if(mode=="presets"){a.Add(native.ToString());a.Add(upmix.ToString());}
-        a.AddRange(new[]{"--source",source,"--threshold",threshold.ToString(),"--hold",hold.ToString(),
+        a.AddRange(new[]{"--source",source,"--hold",hold.ToString(),
             "--reset",reset.ToString(),"--hz",hz.ToString(),"--gain",gain.ToString()});
         return a.ToArray();
     }
@@ -62,7 +62,7 @@ static class AutoProfiles {
     internal static void Store(string name,AutoSettings c,bool replace){
         c.Validate();string file=PathFor(name);
         if(!replace&&File.Exists(file))throw new ArgumentException("已有同名配置，请换一个名称或使用“更新”。");
-        AutoSettings.Write(file,new {c.mode,c.source,c.native,c.upmix,c.threshold,c.hold,c.reset,c.hz,c.gain},replace);
+        AutoSettings.Write(file,new {c.mode,c.source,c.native,c.upmix,c.hold,c.reset,c.hz,c.gain},replace);
     }
     internal static void Remove(string name){
         string path=PathFor(name);
@@ -72,7 +72,7 @@ static class AutoProfiles {
 
 sealed class Activity {
     public bool locked;
-    public int mask;
+    public int mask,lockMask;
     public string state="waiting";
     public long remaining;
     long silent=-1,front=-1,last=-1;
@@ -85,12 +85,12 @@ sealed class Activity {
             if(silent<0)silent=now;
             if(locked){
                 remaining=Math.Max(0,cfg.reset-(now-silent));
-                if(remaining==0)locked=false;
+                if(remaining==0){locked=false;lockMask=0;}
             }
             state="silent";return -1;
         }
         silent=-1;
-        if((bits&~3)!=0){locked=true;front=-1;state="multichannel";return 0;}
+        if((bits&~3)!=0){locked=true;lockMask=bits&~3;front=-1;state="multichannel";return 0;}
         if(locked){state="locked";return 0;}
         if(front<0)front=now;
         remaining=Math.Max(0,cfg.hold-(now-front));
@@ -131,7 +131,7 @@ sealed partial class Session {
         if(now-lastPoll<35)return;
         lastPoll=now;
         try{
-            int bits=Audio.InputMask(Array.IndexOf(AutoSettings.Sources,config.source),(float)Math.Pow(10,config.threshold/20.0));
+            int bits=Audio.NonzeroInputMask(Array.IndexOf(AutoSettings.Sources,config.source));
             if(bits<0)throw new IOException("无法读取输入电平。");
             int decision=activity.Step(bits,now,config);
             if(decision<0||decision==applied)return;
@@ -150,7 +150,7 @@ sealed partial class Session {
         }
     }
     object AutoStatus(){
-        return new {settings=config,locked=activity.locked,activeMask=activity.mask,
+        return new {settings=config,detection="nonzero",locked=activity.locked,activeMask=activity.mask,lockMask=activity.lockMask,
             state=!config.enabled?"off":paused?"paused":!live?"offline":activity.state,
             remainingMs=activity.remaining,route=applied<0?"hold":applied==1?"upmix":"native"};
     }
@@ -161,7 +161,7 @@ sealed partial class Session {
             Require(a.Length==2&&config.enabled&&live,"请先启用自动上混并连接音频。");
             ResetDetector();paused=action=="pause";warning="";return;
         }
-        AutoSettings c=config.Copy();int start=2;
+        AutoSettings c=config.Copy();int start=2;bool legacyThreshold=false;
         if(action=="off"){Require(a.Length==2,"auto off");c.enabled=false;}
         else if(action=="on"||action=="sub"){c.enabled=true;if(action=="sub")c.mode="sub";}
         else if(action=="presets"){
@@ -174,7 +174,9 @@ sealed partial class Session {
             if(a[i]=="--source"){c.source=v.ToUpperInvariant();continue;}
             int n;Require(int.TryParse(v,NumberStyles.Integer,Inv,out n),"参数需要整数");
             switch(a[i]){
-                case "--threshold":c.threshold=n;break;
+                case "--threshold":
+                    Require(n>=-100&&n<=-10,"旧版 --threshold 参数已停用，请去掉该参数。");
+                    legacyThreshold=true;break;
                 case "--hold":c.hold=n;break;
                 case "--reset":c.reset=n;break;
                 case "--hz":c.hz=n;break;
@@ -182,6 +184,7 @@ sealed partial class Session {
                 default:throw new ArgumentException("未知参数 "+a[i]);
             }
         }
-        c.Validate();ValidateSlots(c);c.Save();config=c;ResetDetector();warning="";
+        c.Validate();ValidateSlots(c);c.Save();config=c;ResetDetector();
+        warning=legacyThreshold?"已忽略旧版 --threshold 参数，任意非零电平均算有声。":"";
     }
 }
