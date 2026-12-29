@@ -77,7 +77,15 @@ sealed partial class Session {
                 int i=Channel(a[1]);Require(slots[i]!=null,"预设为空");
                 var q=slots[i].Copy();q.name=PresetName(a[2]);q.Save(Patch.Slot(i));slots[i]=q;break;
             }
-            case "auto":ConfigureAuto(a);data=AutoStatus();break;
+            case "auto":
+                if(a.Length==2&&a[1]=="list")data=AutoProfiles.Names();
+                else if(a.Length==3&&a[1]=="save"){
+                    AutoProfiles.Store(a[2],config,true);data=new {name=a[2]};
+                }else{
+                    ConfigureAuto(a.Length==3&&a[1]=="load"?AutoProfiles.Read(a[2]).EnableCommand():a);
+                    data=AutoStatus();
+                }
+                break;
             case "status":
                 Require(a.Length==1,"status");data=new {directory=Patch.Dir,blocks=live?Audio.Blocks():0};break;
             case "list":

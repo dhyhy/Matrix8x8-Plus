@@ -166,6 +166,15 @@ try {
     Assert-CommandResult ($manual.preset -eq 3 -and $manual.autoMix.state -eq 'off' -and $manual.autoMix.route -eq 'hold') 'manual named load disengages bass'
     Invoke-TestCommand stop | Out-Null
     Assert-CommandResult ((Read-Auto).state -eq 'off') 'manual takeover persisted'
+    $matrixHash=(Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')).Hash
+    Invoke-TestCommand auto save '低音 测试' | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand auto list).data[0] -eq '低音 测试') 'independent template list'
+    Assert-CommandResult ((Read-Auto).state -eq 'off') 'save does not enable'
+    Assert-RejectedCommand auto save '../bad'
+    Assert-RejectedCommand auto load '空'
+    Invoke-TestCommand auto sub --hz 75 | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand auto load '低音 测试').autoMix.settings.hz -eq 120) 'restore independent bass profile'
+    Assert-CommandResult ((Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')).Hash -eq $matrixHash) 'no matrix saved in template'
     Invoke-TestCommand auto on | Out-Null
     Assert-CommandResult ((Invoke-TestCommand load 3).autoMix.state -eq 'off') 'same slot and offline manual recall'
     Invoke-TestCommand auto sub | Out-Null

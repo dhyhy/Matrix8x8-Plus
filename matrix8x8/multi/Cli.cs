@@ -27,13 +27,16 @@ static class Cli {
   auto presets 1 2              1 号原生，2 号上混
   auto off / on                 禁用或重新启用上次模式
   auto pause / resume           临时暂停或重置检测
+  auto list                     列出单独保存的上混配置
+  auto save 名称                 只保存当前上混参数
+  auto load 名称                 调用参数并启用自动上混
   auto sub --source VAIO --threshold -55 --hold 15000 --reset 5000 --hz 120 --gain -12
   start                         启动后台核心并接通 Voicemeeter
   start --offline               启动核心，暂不接通音频，已连接时保持原状
   stop                          断开音频并退出后台核心
   status                        当前核心 PID、预设、连接状态和配置目录
   list                          列出 8 个预设
-  load 2                        按编号或名称调用完整预设
+  load 2                        手动调用矩阵预设并关闭自动上混
   save 2 名称                   保存全部八页，名称可省略
   get A3                        查看该页非零路由
   get A3 5 1                    查询 A3 的 IN 5 → OUT 1

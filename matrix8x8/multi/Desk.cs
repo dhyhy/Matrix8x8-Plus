@@ -131,7 +131,8 @@ sealed partial class Desk:Form {
             Note(save?"已导出全部路由。":"已载入 "+Path.GetFileName(f.FileName));
         }
     }
-    string Ask(string label,string value,int max){
+    string Ask(string label,string value,int max){return Ask(this,label,value,max);}
+    static string Ask(Form owner,string label,string value,int max){
         using(var f=new Form{Text=label,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,
             StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(308,103),BackColor=panel,ShowInTaskbar=false}){
             var t=new TextBox{Text=value,MaxLength=max,Font=new Font("Microsoft YaHei UI",12),Bounds=new Rectangle(14,13,280,30)};
@@ -139,7 +140,7 @@ sealed partial class Desk:Form {
             var cancel=new Button{Text="取消",DialogResult=DialogResult.Cancel,Bounds=new Rectangle(115,57,85,32),BackColor=stroke,ForeColor=ink,FlatStyle=FlatStyle.Flat};
             f.Controls.AddRange(new Control[]{t,ok,cancel});f.AcceptButton=ok;f.CancelButton=cancel;
             f.Shown+=(s,e)=>t.SelectAll();
-            return f.ShowDialog(this)==DialogResult.OK?t.Text:null;
+            return f.ShowDialog(owner)==DialogResult.OK?t.Text:null;
         }
     }
     void Set(int r,int c,float v){

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Web.Script.Serialization;
@@ -18,13 +20,53 @@ sealed class AutoSettings {
             reset<100||reset>600000||hz<40||hz>180||gain< -36||gain>0)
             throw new ArgumentException("请检查输入、两个不同的预设、门限 -100 至 -10、等待和解锁 100–600000 ms、低通 40–180 Hz、增益 -36 至 0 dB。");
     }
-    public void Save(){
-        Directory.CreateDirectory(Patch.Dir);
-        string path=FileName,tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+    public string[] EnableCommand(){
+        Validate();
+        var a=new List<string>{"auto",mode};
+        if(mode=="presets"){a.Add(native.ToString());a.Add(upmix.ToString());}
+        a.AddRange(new[]{"--source",source,"--threshold",threshold.ToString(),"--hold",hold.ToString(),
+            "--reset",reset.ToString(),"--hz",hz.ToString(),"--gain",gain.ToString()});
+        return a.ToArray();
+    }
+    public void Save(){Write(FileName,this,true);}
+    internal static void Write(string path,object value,bool replace){
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
-            File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(this));
-            if(File.Exists(path))File.Replace(tmp,path,path+".bak");else File.Move(tmp,path);
+            File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(value));
+            if(replace&&File.Exists(path))File.Replace(tmp,path,path+".bak");else File.Move(tmp,path);
         }finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
+}
+
+// Named profiles are parameter templates. They never store a matrix or the live on/off flag.
+static class AutoProfiles {
+    static string Folder{get{return Path.Combine(Patch.Dir,"AutoProfiles");}}
+    static string PathFor(string name){
+        if(String.IsNullOrWhiteSpace(name)||name.Length>24||name.Trim()!=name||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+            throw new ArgumentException("配置名应为 1–24 个有效文件名字符，首尾不能有空格。");
+        return Path.Combine(Folder,"mix-"+name+".json");
+    }
+    internal static string[] Names(){
+        if(!Directory.Exists(Folder))return new string[0];
+        return Directory.GetFiles(Folder,"mix-*.json").Where(x=>Path.GetExtension(x).Equals(".json",StringComparison.OrdinalIgnoreCase))
+            .Select(x=>Path.GetFileNameWithoutExtension(x).Substring(4)).OrderBy(x=>x).ToArray();
+    }
+    internal static AutoSettings Read(string name){
+        string file=PathFor(name);
+        if(!File.Exists(file))throw new ArgumentException("上混配置不存在。");
+        var c=new JavaScriptSerializer().Deserialize<AutoSettings>(File.ReadAllText(file));
+        if(c==null)throw new InvalidDataException("上混配置为空。");
+        c.Validate();return c;
+    }
+    internal static void Store(string name,AutoSettings c,bool replace){
+        c.Validate();string file=PathFor(name);
+        if(!replace&&File.Exists(file))throw new ArgumentException("已有同名配置，请换一个名称或使用“更新”。");
+        AutoSettings.Write(file,new {c.mode,c.source,c.native,c.upmix,c.threshold,c.hold,c.reset,c.hz,c.gain},replace);
+    }
+    internal static void Remove(string name){
+        string path=PathFor(name);
+        File.Move(path,path+"."+DateTime.UtcNow.Ticks+".bak");
     }
 }
 
