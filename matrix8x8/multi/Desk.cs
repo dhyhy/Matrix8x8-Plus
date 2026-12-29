@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -74,7 +74,8 @@ sealed partial class Desk:Form {
         var json=new System.Web.Script.Serialization.JavaScriptSerializer();
         var res=(Dictionary<string,object>)json.DeserializeObject(Validate(raw));
         var data=(Dictionary<string,object>)res["data"];
-        live=(bool)res["connected"];coreRunning=(bool)res["running"];
+        if(!res.ContainsKey("autoMix"))throw new InvalidOperationException("请先退出旧版窗口，用 MatrixCLI.exe stop 停止旧版核心，再启动新版。");
+        auto=json.ConvertToType<AutoInfo>(res["autoMix"]);live=(bool)res["connected"];coreRunning=(bool)res["running"];
         p.page=Array.IndexOf(bus,(string)res["tab"]);
         p.g=json.ConvertToType<float[]>(data["g"]);
         var names=json.ConvertToType<string[]>(data["names"]);
@@ -142,6 +143,7 @@ sealed partial class Desk:Form {
     }
     // Hit IDs are shared by painting, mouse input and offline UI tests.
     int Hit(int x,int y){
+        if(y>=18&&y<57&&x>=501&&x<746)return 8;
         if(y>=18&&y<57&&x>=954&&x<1086)return 1;
         if(x>=24&&x<824&&y>=88&&y<137)return 10+(x-24)/100;
         if(x>=X&&x<X+8*CW&&y>=Y&&y<Y+8*RH)return 100+(y-Y)/RH*8+(x-X)/CW;
@@ -153,6 +155,7 @@ sealed partial class Desk:Form {
     }
     void Act(int id,bool right){
         if(id==1)ToggleAudio();
+        else if(id==8)EditAuto();
         else if(id==5||id==6)Files(id==6);
         else if(id==7){Directory.CreateDirectory(Patch.Dir);Process.Start("explorer.exe","\""+Patch.Dir+"\"");}
         else if(id>=10&&id<18){Apply("tab",bus[id-10]);note="";}
@@ -187,6 +190,7 @@ sealed partial class Desk:Form {
         if(i>=10&&i<18)msg="打开 BUS "+bus[i-10]+"，其他页面继续工作";
         if(i>=200&&i<208)msg="单击直接调用，右键重命名";
         if(i>=210&&i<218)msg="保存所有总线并覆盖此槽，旧版本保留为 .bak";
+        if(i==8)msg="配置原生锁定、静音解锁、A3 低音补偿或预设切换";
         if(i==41)msg="清空本页的所有连线，其他页不变";
         if(i==42)msg="本页恢复原始一对一映射";
         tip.SetToolTip(this,msg);Invalidate();
@@ -223,6 +227,7 @@ sealed partial class Desk:Form {
         TextAt("Matrix8x8",69,16,162,42,25,ink,true);
         Box(224,25,65,24,C(0x213e3a));TextAt("PLUS",224,25,65,24,12,mint,true,true);
         TextAt("Voicemeeter Potato",312,19,224,37,14,grey);
+        AutoHeader();
         Box(762,33,9,9,live?mint:warn,4);
         TextAt(live?"后台已连接  ·  8 页运行":coreRunning?"核心运行  ·  未接通音频":"核心已停止",780,18,172,38,14,live?mint:warn);
         Box(954,18,132,38,live?dim:(hover==1?C(0x86f7de):mint),8);
@@ -312,6 +317,13 @@ sealed partial class Desk:Form {
             Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
             form.Recall(0);form.note="";form.slots[1]=null;
             using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/preview.png");}
+            using(var dialog=new AutoDialog(form.auto,Array.ConvertAll(form.slots,x=>x==null?null:x.name))){
+                dialog.Opacity=0;dialog.ShowInTaskbar=false;dialog.Show();Application.DoEvents();
+                using(var pic=new Bitmap(dialog.Width,dialog.Height)){
+                    dialog.DrawToBitmap(pic,new Rectangle(0,0,pic.Width,pic.Height));pic.Save("obj/automix.png");
+                }
+                dialog.Close();
+            }
             Audio.SetPatch(form.p.g);
             Check(Audio.State()==0,"Offline");
         }

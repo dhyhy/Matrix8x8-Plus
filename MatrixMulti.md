@@ -2,6 +2,35 @@
 
 Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
+## 自动上混
+
+首次使用默认关闭。请退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。若旧版 MatrixCore 仍在运行，请先关掉旧版窗口并运行 `MatrixCLI.exe stop`。整包解压后打开 Matrix8x8Plus.exe，点顶部“自动上混”，选好模式和检测来源，点“保存并启用”，检查路由后点“连接音频”。关掉窗口后后台核心继续检测。它直接读取 Voicemeeter，无需安装或运行 VMLevels。
+
+**A3 低音补偿** 适合 A3 接后环绕和低音炮的配置。把同一个虚拟输入送到 A1 和 A3，保持 A3 的 IN 4 → OUT 4 为 100%，确认设备的第 4 路为 LFE。无需修改 IN 5 → OUT 1 和 IN 6 → OUT 2，也不用把 IN 1、2 直接连到 OUT 4。启用补偿时，程序将 A3 的左右输入取平均，经 120 Hz 四阶低通后以 −12 dB 混入 OUT 4。补偿随 IN 4 → OUT 4 的增益变化，清零该格也会关掉补偿。原生 LFE 保留，其他输出不变。检测来源只用于判断，实际补偿使用 A3 上混合后的左右输入。请留意同样送到 A3 的其他音源。
+
+**切换整套预设** 需要先保存两份预设。选择原生和上混各自的槽位。切换会应用整套八页矩阵，保留当前编辑页，不改写快存槽。手动改路由或调用预设会暂停自动切换。重新点“保存并启用”或执行 `auto resume` 可恢复。关闭此模式保留当前矩阵。
+
+### 判断规则
+
+默认读取 VAIO 推子前的 8 路电平，可改为 AUX 或 VAIO3。门限为 −55 dBFS。
+
+- 第 3–8 路任一路达到门限，立即切回原生并锁定。即使之后仅有左右声道活动，仍保持原生。
+- 全部低于门限时，保持当前路由。连续静音 5 秒解除原生锁定。静音期间不会触发上混，静音也会清空立体声等待计时。
+- 未锁定时，仅第 1 或 2 路有活动且持续 15 秒，才启用低音补偿或调用上混预设。
+
+判断依据是电平，无法读取影片的声道格式。长静音后如果多声道影片仅有前两路连续响满 15 秒，可能暂时触发补偿。可延长静音解锁时间或上混等待时间。配置保存在“文档\Matrix8x8-Multi\AutoMix.json”，锁定与暂停状态只在本次连接有效。
+
+### 命令行示例
+
+```powershell
+.\MatrixCLI.exe start --offline
+.\MatrixCLI.exe auto sub --source VAIO --threshold -55 --hold 15000 --reset 5000 --hz 120 --gain -12
+.\MatrixCLI.exe connect
+.\MatrixCLI.exe auto status
+```
+
+时间参数使用毫秒。若已保存原生 1 号和上混 2 号，可用 `auto presets 1 2` 切换模式。`auto pause` 临时暂停，`auto resume` 重新开始判断，`auto off` 关闭，`auto on` 恢复上次模式。状态 JSON 的 autoMix 包含 settings、state、locked、activeMask、remainingMs 和 route。activeMask 的最低位表示第 1 路。
+
 ## 直接用 CLI 启动
 
 退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。解压后保持 MatrixCLI.exe、MatrixCore.exe 和 MatrixAudio.dll 在同一目录。Matrix8x8Plus.exe 是可选的图形客户端。无需安装服务或打开窗口。
@@ -41,7 +70,7 @@ Matrix8x8Plus.exe 会连接现有核心。若尚无核心，它会启动一个�
 | 重置本页 | 当前页恢复一对一直通。 |
 | 撤销 | 返回上一步编辑或调用前的矩阵。已写入的预设文件不受影响。 |
 
-这是静态增益矩阵。IN 4 对应常见多声道布局中的 LFE。把全频信号送到该位置不会自动执行低通或判断原生 LFE 是否静音。实际声道用途以系统配置为准。
+矩阵格子只控制增益。直接把全频信号送到 OUT 4 会保留全频内容。需要低通时请使用上面的“A3 低音补偿”。实际声道用途以系统配置为准。
 
 ## 八个快存按钮
 

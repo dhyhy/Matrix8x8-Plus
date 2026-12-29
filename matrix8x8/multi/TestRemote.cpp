@@ -36,3 +36,23 @@ API VBVMR_AudioCallbackUnregister(){render=nullptr;return 0;}
 #pragma comment(linker,"/export:VBVMR_AudioCallbackStart")
 #pragma comment(linker,"/export:VBVMR_AudioCallbackStop")
 #pragma comment(linker,"/export:VBVMR_AudioCallbackUnregister")
+
+// Tests supply a virtual VAIO active mask. No installed audio device is touched.
+#include <cstdio>
+API VBVMR_IsParametersDirty(){return 0;}
+API VBVMR_GetLevel(long mode,long ch,float* value){
+    static int mask=0;
+    if(mode!=0||ch<10||ch>33)return -4;
+    if(ch==10){
+        wchar_t dir[1024]={};
+        GetEnvironmentVariableW(L"MATRIX_TEST_DIR",dir,960);
+        wcscat_s(dir,L"\\mask.txt");
+        FILE* fp=nullptr;mask=0;
+        if(!_wfopen_s(&fp,dir,L"r")){fscanf_s(fp,"%d",&mask);fclose(fp);}
+    }
+    if(mask<0)return -3;
+    *value=ch<18&&(mask&(1<<(ch-10)))?.1f:0.f;
+    return 0;
+}
+#pragma comment(linker,"/export:VBVMR_GetLevel")
+#pragma comment(linker,"/export:VBVMR_IsParametersDirty")

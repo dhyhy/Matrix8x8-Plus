@@ -6,6 +6,7 @@ Matrix8x8 Plus is an independent Windows routing tool for Voicemeeter Potato. It
 
 - Eight independent 8×8 BUS matrices run simultaneously. Each input can feed multiple outputs.
 - Eight one-click presets, numeric gain entry, undo, XML import/export and legacy Matrix 8 preset migration.
+- Optional automatic A3 bass fill or preset switching. Multichannel activity locks native playback until sustained silence. The core reads Voicemeeter directly and requires no external meter.
 - A headless audio process with a PowerShell-friendly CLI and optional graphical client. No default keyboard shortcuts.
 
 ## Run

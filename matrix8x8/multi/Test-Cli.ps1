@@ -84,10 +84,81 @@ try {
     Assert-CommandResult ($again.corePid -eq $core.corePid -and $again.connected -and $again.data.g[64] -eq 0.1) 'reopen with active audio'
     Set-Content -LiteralPath $closeFlag -Value 'close again'
     Assert-CommandResult ($hostApp.WaitForExit(4500) -and $hostApp.ExitCode -eq 0) 'normal GUI re-exit'
+    # Simulated VAIO only. Verify automatic switching while the desktop client is closed.
+    $signal = Join-Path $env:MATRIX_TEST_DIR 'mask.txt'
+    function Set-TestSignal([int]$bits) {
+        [IO.File]::WriteAllText($signal, [string]$bits)
+    }
+    function Read-Auto {
+        return (Invoke-TestCommand auto status).autoMix
+    }
+    function Wait-AutoState([string]$state) {
+        $limit = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $r=Read-Auto
+            if ($r.state -eq $state) { return $r }
+            Start-Sleep -Milliseconds 60
+        } while ($limit.ElapsedMilliseconds -lt 3200)
+        throw "Missing state $state. Got $($r | ConvertTo-Json -Compress)"
+    }
+    Assert-CommandResult ((Read-Auto).state -eq 'off') 'off by default'
+    Assert-RejectedCommand auto presets 2 2
+    Assert-RejectedCommand auto presets 1 2
+    Assert-RejectedCommand auto sub --source A3
+    Assert-RejectedCommand auto sub --threshold -300
+    Assert-CommandResult ((Read-Auto).state -eq 'off') 'invalid settings leave state unchanged'
+    $before=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')
+    Set-TestSignal 0
+    Invoke-TestCommand auto sub --hold 400 --reset 1000 | Out-Null
+    Start-Sleep -Milliseconds 600
+    Assert-CommandResult ((Read-Auto).route -eq 'hold') 'silence cannot upmix'
+    Set-TestSignal 3
+    Assert-CommandResult ((Wait-AutoState stereo).route -eq 'upmix') 'bass engaged'
+    Set-TestSignal 8
+    Assert-CommandResult ((Wait-AutoState multichannel).locked) 'LFE locks'
+    Set-TestSignal 3
+    Start-Sleep -Milliseconds 750
+    Assert-CommandResult ((Read-Auto).state -eq 'locked') 'front-only passage keeps native'
+    Set-TestSignal 0
+    Start-Sleep -Milliseconds 220
+    Assert-CommandResult ((Read-Auto).locked) 'short silence'
+    Set-TestSignal 1
+    Wait-AutoState locked | Out-Null
+    Set-TestSignal 0
+    Start-Sleep -Milliseconds 1250
+    $s=Read-Auto
+    Assert-CommandResult (!$s.locked -and $s.state -eq 'silent' -and $s.route -eq 'native') 'unlock without switching'
+    Set-TestSignal 3
+    Assert-CommandResult ((Wait-AutoState stereo).route -eq 'upmix') 'second stereo wait'
+    Set-TestSignal -1
+    Wait-AutoState paused | Out-Null
+    $afterBass=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Current.xml')
+    Assert-CommandResult ($before.Hash -eq $afterBass.Hash) 'bass untouched matrix'
+    Set-TestSignal 3
+    $presetFiles=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Preset-*.xml')
+    Invoke-TestCommand auto presets 2 3 --hold 300 --reset 800 | Out-Null
+    Wait-AutoState stereo | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand status).preset -eq 3) 'stereo calls preset 3'
+    Set-TestSignal 4
+    Wait-AutoState multichannel | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand status).preset -eq 2) 'center calls preset 2'
+    Invoke-TestCommand load 3 | Out-Null
+    Assert-CommandResult ((Read-Auto).state -eq 'paused') 'manual override'
+    Invoke-TestCommand auto resume | Out-Null
+    Wait-AutoState multichannel | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand status).preset -eq 2) 'resume native'
+    $afterPreset=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Preset-*.xml')
+    Assert-CommandResult (($presetFiles.Hash -join ',') -eq ($afterPreset.Hash -join ',')) 'presets preserved'
+    Invoke-TestCommand auto off | Out-Null
+    Invoke-TestCommand load 3 | Out-Null
+    Invoke-TestCommand auto sub | Out-Null
+
     Assert-CommandResult (-not (Invoke-TestCommand stop).running) 'stop'
     $other = Invoke-TestCommand start --offline
     Assert-CommandResult ($other.running -and !$other.connected) 'offline startup'
     Assert-CommandResult ((Invoke-TestCommand get A3 5 1).data[0].percent -eq 20) 'restart restore'
+    Assert-CommandResult ((Read-Auto).state -eq 'offline') 'auto persisted, offline'
+    Write-Output 'Auto tests OK: silence, stereo, native lock, unlock, pause, sub, presets, persistence'
 }finally{
     Invoke-TestCommand stop | Out-Null
     if($null -ne $hostApp -and !$hostApp.HasExited){

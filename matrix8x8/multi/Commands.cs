@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -31,9 +31,10 @@ sealed partial class Session {
         Require(found.Length>0,"没有名为 "+key+" 的预设");
         Require(found.Length==1,"同名预设不止一个，请指定槽位号");return found[0];
     }
-    void CommitCommand(Patch next,int active=-1,bool isUndo=false){
+    void CommitCommand(Patch next,int active=-1,bool isUndo=false,bool automatic=false){
         // Validate and save the entire candidate before publishing a single audio update.
         next.Save(Patch.Slot(-1));
+        if(!automatic)ManualChange();
         if(isUndo)undo.Pop();else Push();
         p=next;
         if(active>=0)slots[active]=p.Copy();
@@ -67,6 +68,7 @@ sealed partial class Session {
                 int i=Channel(a[1]);Require(slots[i]!=null,"预设为空");
                 var q=slots[i].Copy();q.name=PresetName(a[2]);q.Save(Patch.Slot(i));slots[i]=q;break;
             }
+            case "auto":ConfigureAuto(a);data=AutoStatus();break;
             case "status":
                 Require(a.Length==1,"status");data=new {directory=Patch.Dir,blocks=live?Audio.Blocks():0};break;
             case "list":
@@ -108,7 +110,7 @@ sealed partial class Session {
             case "save":{
                 Require(a.Length==2||a.Length==3,"save 槽位 [名称]");int i=Channel(a[1]);
                 string name=a.Length==3?PresetName(a[2]):null;
-                Store(i,name);data=new {name=slots[i].name};break;
+                Store(i,name);if(config.mode=="presets"&&(i+1==config.native||i+1==config.upmix))ManualChange();data=new {name=slots[i].name};break;
             }
             case "import":
                 Require(a.Length==2,"import 路径.xml");CommitCommand(Patch.Read(a[1],p));break;
@@ -124,7 +126,7 @@ sealed partial class Session {
                 CommitCommand(undo.Peek(),-1,true);break;
             default:throw new ArgumentException("未知命令。请运行 MatrixCLI.exe --help");
         }
-        return new {ok=true,command=cmd,running=running,connected=live,corePid=running?(int?)System.Diagnostics.Process.GetCurrentProcess().Id:null,warning=warning,tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
+        return new {ok=true,command=cmd,running=running,connected=live,corePid=running?(int?)System.Diagnostics.Process.GetCurrentProcess().Id:null,warning=warning,autoMix=AutoStatus(),tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
     }
     internal string HandleCommand(string[] args,bool running){
         try{return new JavaScriptSerializer().Serialize(RunCommand(args,running));}

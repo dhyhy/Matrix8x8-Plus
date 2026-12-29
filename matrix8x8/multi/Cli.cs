@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -22,6 +22,12 @@ static class Cli {
 #endif
     }
     const string Help=@"MatrixCLI  •  Matrix8x8 Plus
+  auto status                   查看自动上混设置、当前状态和倒计时
+  auto sub                      A3 低音补偿，保留原有后环绕
+  auto presets 1 2              1 号原生，2 号上混
+  auto off / on                 禁用或重新启用上次模式
+  auto pause / resume           临时暂停或重置检测
+  auto sub --source VAIO --threshold -55 --hold 15000 --reset 5000 --hz 120 --gain -12
   start                         启动后台核心并接通 Voicemeeter
   start --offline               启动核心，暂不接通音频，已连接时保持原状
   stop                          断开音频并退出后台核心
@@ -83,7 +89,7 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
                 using(var stream=new NamedPipeServerStream(Pipe,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192,security)){
                     try{
                         var pending=stream.WaitForConnectionAsync();
-                        while(!pending.Wait(300)){
+                        while(!pending.Wait(session==null?300:session.PollMs)){
                             if(session!=null)session.CheckAudio();
                             else if(startup.ElapsedMilliseconds>12000)return;
                         }

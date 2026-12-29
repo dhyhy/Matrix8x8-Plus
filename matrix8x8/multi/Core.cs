@@ -29,6 +29,7 @@ sealed partial class Session : IDisposable {
             if(!File.Exists(Patch.Slot(0))){slots[0]=p.Copy();slots[0].Save(Patch.Slot(0));}
             p.Save(Patch.Slot(-1));
         }
+        ReadAuto();
         selected=Array.FindIndex(slots,s=>p.Same(s));
     }
     internal void CheckAudio(){
@@ -38,7 +39,7 @@ sealed partial class Session : IDisposable {
         if(state<0||Environment.TickCount-lastActivity>2600){
             warning=state<0?errors[-state]:"音频流中断，请执行 connect 重新连接。";
             Disconnect();
-        }
+        }else Poll();
     }
     void Connect(){
         if(live)return;
@@ -55,7 +56,7 @@ sealed partial class Session : IDisposable {
         }
         warning="";
     }
-    void Disconnect(){if(live)Audio.Disconnect();live=false;}
+    void Disconnect(){if(live){ResetDetector();Audio.Disconnect();}live=false;}
     public void Dispose(){Disconnect();}
     void Push(){if(undo.Count>=256)undo=new Stack<Patch>(undo.Take(128).Reverse());undo.Push(p.Copy());}
     void Store(int i,string name){
