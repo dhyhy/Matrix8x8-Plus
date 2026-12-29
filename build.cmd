@@ -10,3 +10,7 @@ set "CPP=cl /nologo /O2 /MT /EHsc /std:c++17 /source-charset:.1252 /W3"
 %CPP% /DMATRIX_TEST matrix8x8\multi\Engine.cpp /Foobj\Test.obj /Feobj\Test.exe || exit /b 1
 obj\Test.exe || exit /b 1
 copy /y LICENSE bin\LICENSE.txt >nul
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /target:winexe /out:bin\MatrixMulti.exe /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll /r:System.Drawing.dll matrix8x8\multi\*.cs || exit /b 1
+start "" /wait bin\MatrixMulti.exe --test
+if errorlevel 1 (type obj\test.log & exit /b 1)
+type obj\test.log
