@@ -58,7 +58,12 @@ sealed class Patch {
     public static Patch Read(string path,Patch baseline=null){
         if(new FileInfo(path).Length>2000000)throw new InvalidDataException("配置文件过大");
         XElement x;
-        using(var reader=System.Xml.XmlReader.Create(path,new System.Xml.XmlReaderSettings{DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null}))
+        // The shipping Matrix 8 v1.0.1.1 writes a self-closing header AND a closing tag.
+        string raw=File.ReadAllText(path);
+        if(raw.Contains("<VBAudioVoicemeeterMatrix8x8>") &&
+           System.Text.RegularExpressions.Regex.IsMatch(raw,@"<Matrix8x8Configuration\s[^>]*?/>"))
+            raw=raw.Replace("</Matrix8x8Configuration>","");
+        using(var reader=System.Xml.XmlReader.Create(new StringReader(raw),new System.Xml.XmlReaderSettings{DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null}))
             x=XElement.Load(reader);
         var p=new Patch();
         if(x.Name=="VBAudioVoicemeeterMatrix8x8"){
@@ -66,7 +71,7 @@ sealed class Patch {
             p.name="原版路由";p.dest=p.src=ReadInt(x.Element("Matrix8x8Configuration"),"nBus",7);
             p.mask|=1<<p.dest;p.Reset(p.dest);
             var seen=0;
-            foreach(var row in x.Elements("Matrix8x8")){
+            foreach(var row in x.Descendants("Matrix8x8")){
                 int r=ReadInt(row,"nOut",8)-1;
                 if(r<0||(seen&(1<<r))!=0)throw new InvalidDataException("输出行缺失或重复");
                 seen|=1<<r;
