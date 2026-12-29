@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -241,7 +241,7 @@ sealed class Desk:Form {
             TextAt(v==0?"–":(v*100).ToString("0.##")+"%",x,y,84,35,15,v>0?(mint):h?ink:C(0x526277),v>0,true);
         }
         Btn(40,"撤销",24,569,98,35);Btn(41,"清空本页",130,569,98,35);Btn(42,"重置本页",236,569,98,35);
-        TextAt("单击开关  ·  右键输入百分比  ·  滚轮微调 5%",360,569,463,35,14,grey,false,true);
+        TextAt("单击格子开关  ·  右键输入百分比  ·  滚轮微调 5%",360,569,463,35,14,grey,false,true);
         Box(849,87,237,518,panel,12);
         TextAt("快速预设",864,92,144,30,17,ink,true);
         TextAt("目录",1024,92,53,30,13,hover==7?ink:cyan,false,true);
@@ -294,7 +294,7 @@ sealed class Desk:Form {
             form.Act(40,false);Check(form.p.Same(q),"Undo");
             form.Store(1,"八页测试");Check(File.Exists(Patch.Slot(1)+".bak"),"Backup");
             form.Persist();Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
-            form.Recall(0);form.note="";
+            form.Recall(0);form.note="";form.slots[1]=null;
             using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/preview.png");}
             Audio.SetPatch(form.p.g);
             Check(Audio.State()==0,"Offline");
