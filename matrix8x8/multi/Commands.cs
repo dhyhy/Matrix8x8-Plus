@@ -33,8 +33,17 @@ sealed partial class Session {
     }
     void CommitCommand(Patch next,int active=-1,bool isUndo=false,bool automatic=false){
         // Validate and save the entire candidate before publishing a single audio update.
-        next.Save(Patch.Slot(-1));
-        if(!automatic)ManualChange();
+        if(!automatic&&active>=0&&config.enabled){
+            // Only a validated, explicit preset recall disengages either automatic mode.
+            var manual=config.Copy();manual.enabled=false;
+            manual.Save();
+            try{next.Save(Patch.Slot(-1));}
+            catch{config.Save();throw;}
+            config=manual;ResetDetector();warning="";
+        }else{
+            next.Save(Patch.Slot(-1));
+            if(!automatic)ManualChange();
+        }
         if(isUndo)undo.Pop();else Push();
         p=next;
         if(active>=0)slots[active]=p.Copy();

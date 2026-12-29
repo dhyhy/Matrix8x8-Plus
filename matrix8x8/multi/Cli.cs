@@ -154,6 +154,21 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
                         if(!Own(main,3500))throw new TimeoutException("核心尚未释放，请执行 status 核对。");
                         main.ReleaseMutex();
                     }
+                    // An already-running first AutoMix core only paused on load. Finish the
+                    // takeover under the same command mutex without restarting live audio.
+                    if(cmd=="load"){
+                        var json=new JavaScriptSerializer();
+                        var reply=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(result);
+                        object value;
+                        if((bool)reply["ok"]&&reply.TryGetValue("autoMix",out value)&&
+                            json.ConvertToType<AutoSettings>(((System.Collections.Generic.Dictionary<string,object>)value)["settings"]).enabled){
+                            string off=Send(new[]{"auto","off"});
+                            var after=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(off);
+                            if(!(bool)after["ok"])return off;
+                            reply["autoMix"]=after["autoMix"];
+                            result=json.Serialize(reply);
+                        }
+                    }
                     return result;
                 }
             }finally{guard.ReleaseMutex();}

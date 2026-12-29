@@ -142,15 +142,32 @@ try {
     Set-TestSignal 4
     Wait-AutoState multichannel | Out-Null
     Assert-CommandResult ((Invoke-TestCommand status).preset -eq 2) 'center calls preset 2'
-    Invoke-TestCommand load 3 | Out-Null
-    Assert-CommandResult ((Read-Auto).state -eq 'paused') 'manual override'
+    Assert-RejectedCommand load 8
+    Assert-CommandResult ((Read-Auto).settings.enabled) 'empty slot does not disengage'
+    Invoke-TestCommand set A3 5 1 66 | Out-Null
+    Assert-CommandResult ((Read-Auto).state -eq 'paused') 'manual route edit still pauses'
     Invoke-TestCommand auto resume | Out-Null
+    Wait-AutoState multichannel | Out-Null
+    Invoke-TestCommand load 3 | Out-Null
+    Assert-CommandResult ((Read-Auto).state -eq 'off') 'manual preset disables automation'
+    Assert-RejectedCommand auto resume
+    Assert-CommandResult ((Invoke-TestCommand status).preset -eq 3) 'native signal cannot override manual selection'
+    Invoke-TestCommand auto on | Out-Null
     Wait-AutoState multichannel | Out-Null
     Assert-CommandResult ((Invoke-TestCommand status).preset -eq 2) 'resume native'
     $afterPreset=Get-FileHash (Join-Path $env:MATRIX_TEST_DIR 'Preset-*.xml')
     Assert-CommandResult (($presetFiles.Hash -join ',') -eq ($afterPreset.Hash -join ',')) 'presets preserved'
-    Invoke-TestCommand auto off | Out-Null
-    Invoke-TestCommand load 3 | Out-Null
+    Invoke-TestCommand auto sub | Out-Null
+    Set-TestSignal 3
+    Wait-AutoState stereo | Out-Null
+    Assert-RejectedCommand load 8
+    Assert-CommandResult ((Read-Auto).route -eq 'upmix') 'invalid recall preserves bass'
+    $manual=Invoke-TestCommand load '游戏'
+    Assert-CommandResult ($manual.preset -eq 3 -and $manual.autoMix.state -eq 'off' -and $manual.autoMix.route -eq 'hold') 'manual named load disengages bass'
+    Invoke-TestCommand stop | Out-Null
+    Assert-CommandResult ((Read-Auto).state -eq 'off') 'manual takeover persisted'
+    Invoke-TestCommand auto on | Out-Null
+    Assert-CommandResult ((Invoke-TestCommand load 3).autoMix.state -eq 'off') 'same slot and offline manual recall'
     Invoke-TestCommand auto sub | Out-Null
 
     Assert-CommandResult (-not (Invoke-TestCommand stop).running) 'stop'

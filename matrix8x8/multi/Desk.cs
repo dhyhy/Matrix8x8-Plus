@@ -97,7 +97,10 @@ sealed partial class Desk:Form {
 #if CLI_TEST
         if(File.Exists(Path.Combine(Patch.Dir,"close-view"))){Close();return;}
 #endif
-        if(Enabled)Safe(()=>Sync(true));
+        if(Enabled||autoWindow!=null)Safe(()=>{
+            Sync(true);
+            if(autoWindow!=null)autoWindow.UpdateStatus(this);
+        });
     }
     void ToggleAudio(){
         Apply(live?"disconnect":"connect");
@@ -109,7 +112,9 @@ sealed partial class Desk:Form {
     }
     void Recall(int i){
         if(slots[i]==null){Note("这是空位。点右侧保存图标，存入当前全部路由。");return;}
-        Apply("load",(i+1).ToString());Note("已调用 "+slots[i].name+"    可用撤销按钮返回");
+        bool wasAuto=auto.settings.enabled;
+        Apply("load",(i+1).ToString());
+        Note("已调用 "+slots[i].name+(wasAuto&&!auto.settings.enabled?"    手动接管，自动上混已关闭":"    可用撤销按钮返回"));
     }
     void Rename(int i){
         if(slots[i]==null)return;
@@ -144,6 +149,7 @@ sealed partial class Desk:Form {
     // Hit IDs are shared by painting, mouse input and offline UI tests.
     int Hit(int x,int y){
         if(y>=18&&y<57&&x>=501&&x<746)return 8;
+        if(auto.settings.enabled&&y>=569&&y<604&&x>=350&&x<820)return 8;
         if(y>=18&&y<57&&x>=954&&x<1086)return 1;
         if(x>=24&&x<824&&y>=88&&y<137)return 10+(x-24)/100;
         if(x>=X&&x<X+8*CW&&y>=Y&&y<Y+8*RH)return 100+(y-Y)/RH*8+(x-X)/CW;
@@ -188,7 +194,7 @@ sealed partial class Desk:Form {
         int i=HitAt(e);if(i==hover)return;hover=i;Cursor=i<0?Cursors.Default:Cursors.Hand;
         string msg="";
         if(i>=10&&i<18)msg="打开 BUS "+bus[i-10]+"，其他页面继续工作";
-        if(i>=200&&i<208)msg="单击直接调用，右键重命名";
+        if(i>=200&&i<208)msg=auto.settings.enabled?"手动调用会关闭自动上混，右键重命名":"单击直接调用，右键重命名";
         if(i>=210&&i<218)msg="保存所有总线并覆盖此槽，旧版本保留为 .bak";
         if(i==8)msg="配置原生锁定、静音解锁、A3 低音补偿或预设切换";
         if(i==41)msg="清空本页的所有连线，其他页不变";
@@ -255,14 +261,21 @@ sealed partial class Desk:Form {
             int r=i/8,c=i%8,x=X+c*CW,y=Y+r*RH;
             float v=p.g[p.Index(r,c)];bool h=hover==100+i;
             bool lit=hover>=100&&hover<164&&((hover-100)%8==c||(hover-100)/8==r);
-            Color fill=v>0?C(0x19423e):lit?dim:panel;
+            bool lowpass=p.page==2&&FilterRoute&&r==3&&c<2;
+            bool missing=p.page==2&&Blocked&&r==3&&c==3;
+            Color fill=missing?C(0x443222):lowpass?C(0x203954):v>0?C(0x19423e):lit?dim:panel;
             if(h)Box(x,y,84,36,ink);
             Box(x+1,y+1,82,34,fill,5);
             if(v>0)Box(x+6,y+32,Math.Max(1,(int)(72*v)),2,mint,0);
-            TextAt(v==0?"–":(v*100).ToString("0.##")+"%",x,y,84,35,15,v>0?(mint):h?ink:C(0x526277),v>0,true);
+            if(lowpass){
+                TextAt("自动低通",x,y,84,19,13,cyan,true,true);
+                TextAt("直通 "+(v*100).ToString("0.##")+"%",x,y+17,84,15,11,v>0?warn:grey,false,true);
+            }else if(missing)TextAt("补偿关闭",x,y,84,35,13,warn,true,true);
+            else TextAt(v==0?"–":(v*100).ToString("0.##")+"%",x,y,84,35,15,v>0?(mint):h?ink:C(0x526277),v>0,true);
         }
         Btn(40,"撤销",24,569,98,35);Btn(41,"清空本页",130,569,98,35);Btn(42,"重置本页",236,569,98,35);
-        TextAt("单击格子开关  ·  右键输入百分比  ·  滚轮微调 5%",360,569,463,35,14,grey,false,true);
+        if(auto.settings.enabled)DrawAutoStatus();
+        else TextAt("单击格子开关  ·  右键输入百分比  ·  滚轮微调 5%",360,569,463,35,14,grey,false,true);
         Box(849,87,237,518,panel,12);
         TextAt("快速预设",864,92,144,30,17,ink,true);
         TextAt("目录",1024,92,53,30,13,hover==7?ink:cyan,false,true);
@@ -279,9 +292,13 @@ sealed partial class Desk:Form {
         Btn(5,"导入 XML",862,520,101,38);Btn(6,"导出 XML",973,520,101,38);
         TextAt("点击调用  ·  右键命名  ·  右侧快存",850,564,235,35,12,grey,false,true);
         string hint=risk?"橙色行的增益总和超过 100%，混音可能削波。":"每个标签页独立路由，切页不影响声音。一个预设保存全部八页。";
+        if(DirectBass)hint="A3 左右声道有全频直通 OUT 4，可能叠加削波。只要低通补偿时，请清零 IN 1、2 → OUT 4。";
+        if(Blocked)hint="补偿未生效。请开启 A3 的 IN 4 → OUT 4。"+(DirectBass?"当前左右声道仍全频直通 OUT 4，建议清零这两格。":"");
         if(hover>=100&&hover<164){
             int r=(hover-100)/8,c=(hover-100)%8;
             hint=bus[p.page]+"  IN "+(c+1)+"   →   "+bus[p.page]+"  OUT "+(r+1)+"      当前增益 "+(p.g[p.Index(r,c)]*100).ToString("0.##")+"%      该输出所有来源合计 "+(100*p.PeakSum(r)).ToString("0.##")+"%";
+            if(p.page==2&&r==3&&c<2&&FilterRoute)hint="蓝色表示自动低通补偿。单击只改变全频直通增益，保留 0% 即可只送低频。";
+            if(p.page==2&&r==3&&c==3&&Blocked)hint="IN 4 → OUT 4 当前为 0%。单击恢复至 100%，同时接通原生 LFE 和自动低音补偿。";
         }
         TextAt(note!=""?note:hint,24,609,1060,28,13,note!=""?cyan:risk?warn:grey);
     }
@@ -317,8 +334,19 @@ sealed partial class Desk:Form {
             Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
             form.Recall(0);form.note="";form.slots[1]=null;
             using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/preview.png");}
+            form.Apply("auto","sub");
+            form.Act(200,false);
+            Check(!form.auto.settings.enabled,"GUI manual recall exits auto");
+            form.auto.settings.enabled=true;form.auto.state="stereo";form.auto.route="upmix";
+            form.live=true;form.p.page=2;form.note="";form.slots[1]=null;
+            int gate=Patch.Id(2,3,3);form.p.g[gate]=0;
+            Check(!form.FilterRoute&&form.AutoSummary().Contains("0%"),"Muted supplement feedback");
+            form.p.g[gate]=1;
+            Check(form.FilterRoute&&form.AutoSummary().Contains("120 Hz"),"Active supplement feedback");
+            using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/active.png");}
             using(var dialog=new AutoDialog(form.auto,Array.ConvertAll(form.slots,x=>x==null?null:x.name))){
                 dialog.Opacity=0;dialog.ShowInTaskbar=false;dialog.Show();Application.DoEvents();
+                dialog.UpdateStatus(form);dialog.TestHelp();
                 using(var pic=new Bitmap(dialog.Width,dialog.Height)){
                     dialog.DrawToBitmap(pic,new Rectangle(0,0,pic.Width,pic.Height));pic.Save("obj/automix.png");
                 }
