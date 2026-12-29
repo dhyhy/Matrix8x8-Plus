@@ -1,12 +1,28 @@
-# Matrix 8×8 Multi
+﻿# Matrix 8×8 Multi
 
 Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
-## 运行
+## 直接用 CLI 启动
 
-1. 让 Voicemeeter Potato 保持运行，正常退出原版 Matrix 8。两个程序共用同一个 OUT 音频接口。
-2. 打开 MatrixMulti.exe，保留旁边的 MatrixAudio.dll。新版默认离线。首次启动读取“文档\Voicemeeter\Matrix8x8Config.xml”，把原版的矩阵放到对应页，其余页一对一直通，并将这套设置存入空的 01 槽。若打开新版后才退出旧版，可再次使用“导入 XML”。
-3. 调低监听音量，核对路由后点“连接音频”。连接后八页同时生效。最小化可以继续运行，断开或退出后恢复 Voicemeeter 未经过矩阵的信号。切回原版前先断开新版。
+退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。解压后保持 MatrixCLI.exe、MatrixCore.exe 和 MatrixAudio.dll 在同一目录。MatrixMulti.exe 是可选的图形客户端。无需安装服务或打开窗口。
+
+在解压目录打开 PowerShell。首次使用可先调低监听音量，检查配置再接通。
+
+```powershell
+.\MatrixCLI.exe start --offline
+.\MatrixCLI.exe list
+.\MatrixCLI.exe get A3
+.\MatrixCLI.exe connect
+.\MatrixCLI.exe status
+```
+
+已有合适配置时，直接运行 `.\MatrixCLI.exe start`。收到成功返回后，可关闭终端，后台音频继续。重复 start 复用现有进程。每次会先检查是否收到了 Voicemeeter 音频回调。运行 `.\MatrixCLI.exe stop` 断开音频并退出核心。核心运行在当前 Windows 用户会话内，没有设置开机自启。
+
+## 打开图形界面
+
+MatrixMulti.exe 会连接现有核心。若尚无核心，它会启动一个未接通音频的核心。检查设置后可点击“连接音频”。**关掉 GUI 后核心继续运行**，再次打开会同步当前配置。要停止路由，点“断开连接”或使用 CLI 的 disconnect。要退出核心，使用 stop。
+
+配置兼容上一版。首次运行若没有 Current.xml，程序会读取“文档\Voicemeeter\Matrix8x8Config.xml”，把原版矩阵放到对应页，其余页直通，并将这套设置存入空的 01 槽。若旧版尚未退出，新版会报接口占用或未响应，以避免两个进程同时修改配置。切回旧版前请先退出新版窗口并执行 stop。
 
 ## 八个独立标签页
 
@@ -36,9 +52,7 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
 ## 命令行控制
 
-升级时先退出旧版 MatrixMulti。旧窗口没有命令接口，遇到旧窗口时 CLI 会报错并保留配置。新版继续使用原来的配置目录。不要同时打开两个版本。
-
-在包含 MatrixCLI.exe 的目录里打开 PowerShell。下列命令可以分别使用。要让切换立即改变声音，请先打开同目录的 MatrixMulti.exe 并接通音频。也可以在窗口打开后运行 connect。关闭窗口时可以预先编辑下次启动的路由。
+下列命令可分别使用。核心接通音频后，路由和预设的修改直接生效，不弹窗、不绑定快捷键。
 
 ```powershell
 # 查看状态及全部预设
@@ -65,7 +79,12 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
 | 命令 | 行为 |
 | --- | --- |
-| status | 返回窗口是否运行、音频是否连接、当前标签、匹配槽位和配置目录。 |
+| start | 启动或复用后台核心，并接通音频。 |
+| start --offline | 启动后台核心但不主动接通音频。已经接通时保持连接。 |
+| stop | 断开音频并退出核心。 |
+| status | 返回核心是否运行、进程号、连接状态、已处理的音频块数、当前标签、匹配槽位和配置目录。 |
+| tab A3 | 切换 GUI 所选标签，不修改增益。 |
+| rename 2 电影 | 修改预设名称，不改变其路由。 |
 | list | 返回 8 个槽位的编号、名称和当前选中状态。 |
 | get A3 | 返回 A3 全部非零路由。加上 IN、OUT 两个编号可查单格，包括零值。 |
 | set BUS IN OUT 百分比 | 每四项为一组，可跨多个 BUS 一次提交。编号从 1 开始，百分比为 0 至 100，支持小数点，不带百分号。任意一组无效则全部不生效。同一格重复指定时以最后一组为准。 |
@@ -75,23 +94,52 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 | reset A3 | 将该页恢复为一对一直通。 |
 | import 路径 | 加载新版 XML 或原版 Matrix 8 的 XML。原版文件只影响其指定的一页。 |
 | export 路径 | 导出独立 XML，已有文件会备份后覆盖。 |
-| undo | 撤销窗口中上一笔路由修改，批量 set 作为一步。 |
-| connect、disconnect | 让已打开的窗口接通或断开音频。 |
+| undo | 撤销当前核心的上一笔路由修改，批量 set 作为一步。 |
+| connect、disconnect | 接通或断开音频。connect 可启动核心，disconnect 保留核心。 |
 | --help | 打印命令帮助。 |
 
-窗口运行时，命令通过本用户当前会话的本机命名管道发送。窗口离线时，改动只影响当前配置。窗口关闭时，CLI 直接读写磁盘，不能执行 undo、connect 或 disconnect。CLI 不会自动启动音频或关闭其他程序。
+CLI 与 GUI 都向同一个核心发送命令，通信限制在本机当前用户会话。核心未运行时仍能离线编辑或调用预设，写入 Current.xml 供下次启动使用。撤销记录只存在于核心运行期间。
 
-除帮助外，命令向标准输出返回一行 UTF-8 JSON。退出码 0 表示成功，2 表示参数不正确或预设不存在，1 表示执行或通信失败。running 表示 GUI 已打开，connected 表示音频已接通。脚本可用下例判断结果。
+命令向标准输出返回一行 UTF-8 JSON，帮助命令除外。退出码 0 表示成功，2 表示参数不正确或预设不存在，1 表示执行或通信失败。running 表示后台核心正在运行，corePid 表示其进程号。connected 为 true 时才会处理实际音频。status 的 data.blocks 应随时间递增。如果音频中断，先检查 warning 和 Voicemeeter，再调用 connect。
+
+## 自动化示例
+
+以下脚本从已有的 1 号预设开始。在核心关闭时先加载预设，再接通音频，避免先听到上一套配置。若已接通，load 会立即切换路由。1 号槽位需要已有存档。
 
 ```powershell
-$result = .\MatrixCLI.exe status | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0) { throw $result.error }
-if ($result.connected) { .\MatrixCLI.exe load 1 }
+$cli = Join-Path $PWD 'MatrixCLI.exe'
+function Invoke-Matrix {
+    $reply = & $cli @args | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw $reply.error }
+    $reply
+}
+Invoke-Matrix load 1
+Invoke-Matrix start
+Invoke-Matrix status
 ```
 
+```python
+import json
+import subprocess
+from pathlib import Path
+
+cli = Path.cwd() / "MatrixCLI.exe"
+
+def matrix(*args):
+    result = subprocess.run([str(cli), *map(str, args)], capture_output=True,
+                            encoding="utf-8", timeout=20)
+    reply = json.loads(result.stdout)
+    if result.returncode:
+        raise RuntimeError(reply["error"])
+    return reply
+
+matrix("load", 1)
+matrix("start")
+print(matrix("status"))
+```
 
 ## 源码与测试
 
-本地 Git 仓库的 matrix8x8/multi 目录含音频引擎、界面和配置读写源码。运行根目录 build.cmd，使用带 C++ x64 工具链的 Visual Studio、Windows SDK 、.NET Framework 4.8 和 PowerShell 7 构建。脚本在 bin 中生成程序，同时执行原生 DSP、离线界面和隔离 CLI 进程测试。测试使用独立目录，不启动音频流。
+本地 Git 仓库的 matrix8x8/multi 目录含音频引擎、界面和配置读写源码。运行根目录 build.cmd，使用带 C++ x64 工具链的 Visual Studio、Windows SDK、.NET Framework 4.8 和 PowerShell 7 构建。脚本在 bin 中生成程序，同时执行原生 DSP、离线界面和隔离 CLI 进程测试。测试使用独立目录和模拟的 OUT 设备，不接管实际硬件。发布包不包含测试设备。
 
 基于 [VB-Audio Voicemeeter SDK](https://github.com/vburel2018/Voicemeeter-SDK/tree/63578cc/matrix8x8) 的独立修改版。详见随附 LICENSE。VoicemeeterRemote64.dll 由本机 Voicemeeter 提供，按当前电脑的默认安装路径读取。
