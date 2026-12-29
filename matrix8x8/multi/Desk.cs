@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-sealed class Desk:Form {
+sealed partial class Desk:Form {
     const int W=1110,H=644, X=100,Y=207, CW=90,RH=43;
     static Color C(int v){return Color.FromArgb(255,(v>>16)&255,(v>>8)&255,v&255);}
     static readonly Color bg=C(0x10141b),panel=C(0x181f29),stroke=C(0x2c3745),ink=C(0xf1f6fb),
@@ -16,7 +16,7 @@ sealed class Desk:Form {
     static readonly string[] labels={"L","R","C","LFE","BL","BR","SL","SR"};
     Patch p=new Patch();
     readonly Patch[] slots=new Patch[8];
-    readonly Stack<Patch> undo=new Stack<Patch>();
+    Stack<Patch> undo=new Stack<Patch>();
     int selected=-1,hover=-1,previous,stall,saveAt=0,offsetX,offsetY;
     bool live=false;
     string note="";
@@ -29,7 +29,7 @@ sealed class Desk:Form {
     string[] bus=Patch.buses;
     readonly string[] errors={"","找不到 VoicemeeterRemote64.dll。","请先启动 Voicemeeter Potato。","此版本仅支持 Voicemeeter Potato。",
         "输出插件接口正被占用。请退出原版 Matrix 8 或其他占用 OUT 的插件，再点连接。","音频流启动失败，请检查音频引擎。","音频引擎已变更，请重新连接。","声道数量异常，已断开。"};
-    public Desk(bool test){
+    public Desk(bool test,bool offline=false){
         Text="Matrix 8×8 Multi    /    Voicemeeter Potato";
         AutoScaleMode=AutoScaleMode.None;BackColor=bg;DoubleBuffered=true;
         StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(802,556);
@@ -45,7 +45,7 @@ sealed class Desk:Form {
                 if(!File.Exists(Patch.Slot(0))){slots[0]=p.Copy();slots[0].Save(Patch.Slot(0));}
                 p.Save(Patch.Slot(-1));
             }
-        }catch(Exception e){Note("无法载入上次设置："+e.Message);}
+        }catch(Exception e){if(offline)throw;Note("无法载入上次设置："+e.Message);}
         selected=Array.FindIndex(slots,s=>p.Same(s));
         timer.Tick+=Tick;timer.Start();
         Resize+=(s,e)=>Invalidate();
@@ -78,7 +78,7 @@ sealed class Desk:Form {
             previous=stall=0;live=true;Note("路由已接通。关闭本窗口将停止矩阵处理。");
         }catch(Exception e){Note(e.Message);}
     }
-    void Push(){undo.Push(p.Copy());}
+    void Push(){if(undo.Count>=256)undo=new Stack<Patch>(undo.Take(128).Reverse());undo.Push(p.Copy());}
     void Change(){
         if(live) Audio.SetPatch(p.g);
         selected=Array.FindIndex(slots,s=>p.Same(s));saveAt=Environment.TickCount+330;Invalidate();
@@ -305,13 +305,20 @@ sealed class Desk:Form {
     [DllImport("user32.dll")]static extern bool SetProcessDPIAware();
     [STAThread] static int Main(string[] args){
         SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-        if(args.Contains("--test")){
+        if(args.Length>0&&args[0]=="--test"){
             try{Tests();return 0;}catch(Exception e){File.WriteAllText("obj/test.log",e.ToString());return 1;}
         }
+        if(args.Length>0)return Cli.Main(args);
         bool first;
-        using(var mutex=new System.Threading.Mutex(true,"Local\\Matrix8x8MultiDesktop",out first)){
+        using(var mutex=new System.Threading.Mutex(true,Cli.Gate,out first)){
             if(!first){MessageBox.Show("Matrix 8×8 Multi 已经打开。");return 0;}
-            Application.Run(new Desk(false));
+            using(var desk=new Desk(false)){
+                desk.Shown+=(s,e)=>Cli.Listen(desk);
+#if CLI_TEST
+                desk.ShowInTaskbar=false;desk.Opacity=0;
+#endif
+                Application.Run(desk);
+            }
         }
         return 0;
     }

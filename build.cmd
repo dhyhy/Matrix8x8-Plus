@@ -10,8 +10,14 @@ set "CPP=cl /nologo /O2 /MT /EHsc /std:c++17 /source-charset:.1252 /W3"
 %CPP% /DMATRIX_TEST matrix8x8\multi\Engine.cpp /Foobj\Test.obj /Feobj\Test.exe || exit /b 1
 obj\Test.exe || exit /b 1
 copy /y LICENSE bin\LICENSE.txt >nul
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /target:winexe /out:bin\MatrixMulti.exe /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll /r:System.Drawing.dll matrix8x8\multi\*.cs || exit /b 1
+set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+set "CS=/nologo /optimize+ /platform:x64 /r:System.Windows.Forms.dll /r:System.Xml.Linq.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll"
+"%CSC%" %CS% /target:winexe /main:Desk /out:bin\MatrixMulti.exe matrix8x8\multi\*.cs || exit /b 1
+"%CSC%" %CS% /target:exe /main:Cli /out:bin\MatrixCLI.exe matrix8x8\multi\*.cs || exit /b 1
 start "" /wait bin\MatrixMulti.exe --test
 if errorlevel 1 (type obj\test.log & exit /b 1)
 type obj\test.log
 copy /y MatrixMulti.md bin\Readme.md >nul
+"%CSC%" %CS% /define:CLI_TEST /target:winexe /main:Desk /out:obj\TestDesk.exe matrix8x8\multi\*.cs || exit /b 1
+"%CSC%" %CS% /define:CLI_TEST /target:exe /main:Cli /out:obj\TestCLI.exe matrix8x8\multi\*.cs || exit /b 1
+pwsh -NoProfile -File matrix8x8\multi\Test-Cli.ps1 || exit /b 1
