@@ -1,12 +1,11 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Globalization;
 using System.Web.Script.Serialization;
 
-// Invoked on the GUI thread, or on the single offline owner of Current.xml.
-sealed partial class Desk {
+sealed partial class Session {
     static readonly CultureInfo Inv=CultureInfo.InvariantCulture;
     static void Require(bool ok,string message){
         if(!ok)throw new ArgumentException(message);
@@ -38,18 +37,38 @@ sealed partial class Desk {
         if(isUndo)undo.Pop();else Push();
         p=next;
         if(active>=0)slots[active]=p.Copy();
-        Change();saveAt=0;
-        if(active>=0)selected=active;
-        Note(active>=0?"CLI 已调用预设 "+(active+1)+"  ·  "+p.name:"CLI 已更新路由    "+bus[p.page]);
+        if(live)Audio.SetPatch(p.g);
+        selected=active>=0?active:Array.FindIndex(slots,s=>p.Same(s));
     }
     object RunCommand(string[] a,bool running){
         Require(a!=null&&a.Length>0&&!a.Any(s=>s==null),"缺少命令");
-        if(running&&!Enabled)throw new InvalidOperationException("请先关闭矩阵中的编辑对话框");
+        CheckAudio();
         string cmd=a[0].ToLowerInvariant();
         object data=null;
         switch(cmd){
+            case "start":case "connect":
+                Require(running&&(a.Length==1||(cmd=="start"&&a.Length==2&&a[1]=="--offline")),"start [--offline] 或 connect");
+                if(a.Length==1)Connect();
+                break;
+            case "disconnect":case "stop":
+                Require(a.Length==1,cmd);
+                Disconnect();
+                if(cmd=="stop"){exiting=true;running=false;}
+                break;
+            case "snapshot":
+                Require(a.Length==1,"snapshot");
+                data=new {g=p.g,names=slots.Select(s=>s==null?null:s.name).ToArray()};break;
+            case "tab":{
+                Require(a.Length==2,"tab BUS");
+                var next=p.Copy();next.page=Tab(a[1]);next.Save(Patch.Slot(-1));p=next;break;
+            }
+            case "rename":{
+                Require(a.Length==3,"rename 槽位 名称");
+                int i=Channel(a[1]);Require(slots[i]!=null,"预设为空");
+                var q=slots[i].Copy();q.name=PresetName(a[2]);q.Save(Patch.Slot(i));slots[i]=q;break;
+            }
             case "status":
-                Require(a.Length==1,"status");data=new {directory=Patch.Dir};break;
+                Require(a.Length==1,"status");data=new {directory=Patch.Dir,blocks=live?Audio.Blocks():0};break;
             case "list":
                 Require(a.Length==1,"list");
                 data=slots.Select((q,i)=>new {slot=i+1,name=q==null?null:q.name,active=i==selected}).ToArray();break;
@@ -89,7 +108,6 @@ sealed partial class Desk {
             case "save":{
                 Require(a.Length==2||a.Length==3,"save 槽位 [名称]");int i=Channel(a[1]);
                 string name=a.Length==3?PresetName(a[2]):null;
-                if(saveAt!=0){p.Save(Patch.Slot(-1));saveAt=0;}
                 Store(i,name);data=new {name=slots[i].name};break;
             }
             case "import":
@@ -102,15 +120,11 @@ sealed partial class Desk {
                 p.Save(path);data=new {file=path};break;
             }
             case "undo":
-                Require(a.Length==1&&running&&undo.Count>0,"当前窗口没有可以撤销的操作");
+                Require(a.Length==1&&running&&undo.Count>0,"当前核心没有可以撤销的操作");
                 CommitCommand(undo.Peek(),-1,true);break;
-            case "connect":case "disconnect":
-                Require(a.Length==1&&running,"请先打开新版 MatrixMulti.exe，再执行 "+cmd);
-                if(cmd=="connect"&&!live){ToggleAudio();if(!live)throw new InvalidOperationException(note);}
-                if(cmd=="disconnect"&&live)ToggleAudio();break;
             default:throw new ArgumentException("未知命令。请运行 MatrixCLI.exe --help");
         }
-        return new {ok=true,command=cmd,running=running,connected=live,tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
+        return new {ok=true,command=cmd,running=running,connected=live,corePid=running?(int?)System.Diagnostics.Process.GetCurrentProcess().Id:null,warning=warning,tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
     }
     internal string HandleCommand(string[] args,bool running){
         try{return new JavaScriptSerializer().Serialize(RunCommand(args,running));}

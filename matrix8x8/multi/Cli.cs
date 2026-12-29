@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 static class Cli {
     internal static readonly string Gate=@"Local\Matrix8x8MultiDesktop";
     static readonly SecurityIdentifier User=WindowsIdentity.GetCurrent().User;
-    static readonly string Pipe="Matrix8x8.Multi.1."+User.Value+"."+Process.GetCurrentProcess().SessionId;
+    static readonly string Pipe="Matrix8x8.Multi.2."+User.Value+"."+Process.GetCurrentProcess().SessionId;
     static Cli(){
 #if CLI_TEST
         var root=Environment.GetEnvironmentVariable("MATRIX_TEST_DIR");
@@ -22,7 +22,10 @@ static class Cli {
 #endif
     }
     const string Help=@"MatrixCLI  •  Matrix 8×8 Multi
-  status                        当前标签、预设、连接状态和配置目录
+  start                         启动后台核心并接通 Voicemeeter
+  start --offline               启动核心，暂不接通音频，已连接时保持原状
+  stop                          断开音频并退出后台核心
+  status                        当前核心 PID、预设、连接状态和配置目录
   list                          列出 8 个预设
   load 2                        按编号或名称调用完整预设
   save 2 名称                   保存全部八页，名称可省略
@@ -33,11 +36,11 @@ static class Cli {
   clear A3                      清空该页，所有输出静音
   import 文件.xml               加载配置文件
   export 文件.xml               导出全部八页
-  undo                          撤销上一次路由编辑（需要窗口）
-  connect / disconnect          接通或断开音频（需要窗口）
+  undo                          撤销上一次路由编辑（需要后台核心）
+  connect / disconnect          接通或断开音频，connect 可启动核心
 
 BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
-窗口关闭时可离线编辑。connected 为 true 时才会改变音频。
+无须打开 GUI。核心未运行时可离线编辑。connected 为 true 时才会改变音频。
 命令输出 UTF-8 JSON，退出码 0 成功，2 参数错误，1 执行失败。";
     internal static string Error(string message,int code){
         return new JavaScriptSerializer().Serialize(new {ok=false,code=code,error=message});
@@ -57,7 +60,7 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
         while(pos<size){
             var t=s.ReadAsync(bytes,pos,size-pos);
             if(!t.Wait(Math.Max(0,6000-(int)sw.ElapsedMilliseconds)))throw new TimeoutException("响应超时，请用 status 或 get 检查结果");
-            if(t.Result==0)throw new EndOfStreamException("矩阵窗口已关闭");
+            if(t.Result==0)throw new EndOfStreamException("后台核心已关闭");
             pos+=t.Result;
         }
         return bytes;
@@ -65,45 +68,86 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
     static string ReadFrame(Stream s){
         return Encoding.UTF8.GetString(ReadBytes(s,BitConverter.ToInt32(ReadBytes(s,4),0)));
     }
-    internal static void Listen(Desk desk){
+    internal static bool Own(Mutex m,int timeout){
+        try{return m.WaitOne(timeout);}catch(AbandonedMutexException){return true;}
+    }
+    internal static void Serve(){
         var security=new PipeSecurity();
         security.SetAccessRuleProtection(true,false);
         security.AddAccessRule(new PipeAccessRule(User,PipeAccessRights.FullControl,AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
-        var thread=new Thread(()=>{
-            while(!desk.IsDisposed){
-                try{
-                    using(var stream=new NamedPipeServerStream(Pipe,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192,security)){
-                        stream.WaitForConnection();
+        Session session=null;
+        try{
+            var startup=Stopwatch.StartNew();
+            while(session==null||!session.exiting){
+                using(var stream=new NamedPipeServerStream(Pipe,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,8192,8192,security)){
+                    try{
+                        var pending=stream.WaitForConnectionAsync();
+                        while(!pending.Wait(300)){
+                            if(session!=null)session.CheckAudio();
+                            else if(startup.ElapsedMilliseconds>12000)return;
+                        }
                         var args=new JavaScriptSerializer().Deserialize<string[]>(ReadFrame(stream));
-                        var reply=(string)desk.Invoke(new Func<string>(()=>desk.HandleCommand(args,true)));
+                        bool initial=session==null;
+                        if(initial)session=new Session();
+                        var reply=session.HandleCommand(args,true);
                         WriteFrame(stream,reply);
+                        if(initial&&reply.StartsWith("{\"ok\":false",StringComparison.Ordinal))return;
+                    }catch(Exception e){
+                        try{if(stream.IsConnected)WriteFrame(stream,Error(e.GetBaseException().Message,1));}catch(IOException){}
+                        if(session==null)return;
                     }
-                }catch(Exception ex){Debug.WriteLine(ex);Thread.Sleep(60);}
+                }
             }
-        });
-        thread.Name="Matrix CLI";thread.IsBackground=true;thread.Start();
+        }finally{if(session!=null)session.Dispose();}
     }
-    static bool Own(Mutex m,int timeout){
-        try{return m.WaitOne(timeout);}catch(AbandonedMutexException){return true;}
+    static void Launch(){
+#if CLI_TEST
+        string file="TestCore.exe";
+#else
+        string file="MatrixCore.exe";
+#endif
+        var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,file);
+        if(!File.Exists(path))throw new FileNotFoundException("找不到同目录的 "+file);
+        using(var p=Process.Start(new ProcessStartInfo(path,"--serve"){
+            UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,
+            WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory
+        })){if(p==null)throw new IOException("不能启动核心");}
     }
-    static string Send(string[] args){
+    internal static string Send(string[] args,bool polling=false){
+        string cmd=args[0].ToLowerInvariant();
+        bool startup=cmd=="connect"||cmd=="start";
+        if(startup&&args.Length!=1&&!(cmd=="start"&&args.Length==2&&args[1]=="--offline"))
+            return Error("start [--offline] 或 connect",2);
         using(var guard=new Mutex(false,Gate+".Commands")){
-            if(!Own(guard,10000))throw new TimeoutException("其他命令正在运行");
+            if(!Own(guard,polling?0:10000)){
+                if(polling)return null;
+                throw new TimeoutException("其他命令正在运行");
+            }
             try{
                 using(var main=new Mutex(false,Gate)){
-                    if(Own(main,0)){
+                    bool free=Own(main,0);
+                    if(free){
                         try{
-                            using(var desk=new Desk(false,true))return desk.HandleCommand(args,false);
+                            if(!startup){
+                                if(polling)return "";
+                                using(var session=new Session())return session.HandleCommand(args,false);
+                            }
                         }finally{main.ReleaseMutex();}
+                        Launch();
                     }
-                    // Never edit the files underneath another instance, even on IPC failure.
+                    string result;
                     using(var stream=new NamedPipeClientStream(".",Pipe,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
-                        try{stream.Connect(1800);}
-                        catch(TimeoutException){throw new IOException("运行中的窗口未响应。若为旧版，请先退出并打开同目录新版 MatrixMulti.exe。");}
+                        try{stream.Connect(free?4500:polling?120:1200);}
+                        catch(TimeoutException){throw new IOException(free?"后台核心启动超时。":"接口未响应。请退出旧版 MatrixMulti 或检查后台核心。");}
                         WriteFrame(stream,new JavaScriptSerializer().Serialize(args));
-                        return ReadFrame(stream);
+                        result=ReadFrame(stream);
                     }
+                    if(cmd=="stop" || (free&&result.StartsWith("{\"ok\":false",StringComparison.Ordinal))){
+                        if(!Own(main,3500))throw new TimeoutException("核心尚未释放，请执行 status 核对。");
+                        main.ReleaseMutex();
+                    }
+                    return result;
                 }
             }finally{guard.ReleaseMutex();}
         }

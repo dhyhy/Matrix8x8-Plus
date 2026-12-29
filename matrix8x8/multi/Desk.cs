@@ -16,20 +16,20 @@ sealed partial class Desk:Form {
     static readonly string[] labels={"L","R","C","LFE","BL","BR","SL","SR"};
     Patch p=new Patch();
     readonly Patch[] slots=new Patch[8];
-    Stack<Patch> undo=new Stack<Patch>();
-    int selected=-1,hover=-1,previous,stall,saveAt=0,offsetX,offsetY;
+    int selected=-1,hover=-1,offsetX,offsetY;
     bool live=false;
     string note="";
     int expires=0;
     float zoom;
     Graphics g;
     readonly Dictionary<int,Font> fonts=new Dictionary<int,Font>();
-    readonly Timer timer=new Timer{Interval=160};
+    readonly Timer timer=new Timer{Interval=350};
     readonly ToolTip tip=new ToolTip{InitialDelay=400,AutoPopDelay=12000};
     string[] bus=Patch.buses;
-    readonly string[] errors={"","找不到 VoicemeeterRemote64.dll。","请先启动 Voicemeeter Potato。","此版本仅支持 Voicemeeter Potato。",
-        "输出插件接口正被占用。请退出原版 Matrix 8 或其他占用 OUT 的插件，再点连接。","音频流启动失败，请检查音频引擎。","音频引擎已变更，请重新连接。","声道数量异常，已断开。"};
-    public Desk(bool test,bool offline=false){
+    readonly Session local;
+    string lastSnapshot="",lastWarning="";
+    bool coreRunning;
+    public Desk(bool test){
         Text="Matrix 8×8 Multi    /    Voicemeeter Potato";
         AutoScaleMode=AutoScaleMode.None;BackColor=bg;DoubleBuffered=true;
         StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(802,556);
@@ -37,67 +37,76 @@ sealed partial class Desk:Form {
         using(var ctx=CreateGraphics())zoom=test?1:Math.Min(ctx.DpiX/96,Math.Min((a.Width-40f)/W,(a.Height-80f)/H));
         ClientSize=new Size((int)(W*zoom),(int)(H*zoom));
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        for(int i=0;i<8;i++)if(File.Exists(Patch.Slot(i)))try{slots[i]=Patch.Read(Patch.Slot(i));}catch{Note("存档 "+(i+1)+" 无法读取，请检查配置文件。");}
-        try{
-            if(File.Exists(Patch.Slot(-1)))p=Patch.Read(Patch.Slot(-1));
-            else if(File.Exists(Patch.Legacy)){
-                p=Patch.Read(Patch.Legacy);p.name="原版 "+bus[p.page];
-                if(!File.Exists(Patch.Slot(0))){slots[0]=p.Copy();slots[0].Save(Patch.Slot(0));}
-                p.Save(Patch.Slot(-1));
-            }
-        }catch(Exception e){if(offline)throw;Note("无法载入上次设置："+e.Message);}
-        selected=Array.FindIndex(slots,s=>p.Same(s));
+        if(test)local=new Session();
+        else Request("start","--offline");
+        Sync(false);
         timer.Tick+=Tick;timer.Start();
         Resize+=(s,e)=>Invalidate();
         MouseLeave+=(s,e)=>{hover=-1;Invalidate();};
-        FormClosing+=(s,e)=>{timer.Stop();Stop();if(saveAt!=0)Persist();};
+        FormClosing+=(s,e)=>timer.Stop();
         FormClosed+=(s,e)=>{foreach(var f in fonts.Values)f.Dispose();timer.Dispose();tip.Dispose();};
     }
     void Note(string s){note=s;expires=Environment.TickCount+5500;Invalidate();}
-    void Persist(){
-        saveAt=0;
-        try{p.Save(Patch.Slot(-1));}
-        catch(Exception e){Note("自动保存失败："+e.Message);}
+    static string Validate(string raw){
+        var result=new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(raw) as Dictionary<string,object>;
+        if(!(bool)result["ok"])throw new InvalidOperationException((string)result["error"]);
+        return raw;
+    }
+    string Request(params string[] args){
+        return Validate(local==null?Cli.Send(args):local.HandleCommand(args,true));
+    }
+    void Sync(bool poll){
+        string raw;
+        if(local!=null||!poll)raw=Request("snapshot");
+        else{
+            raw=Cli.Send(new[]{"snapshot"},true);
+            if(raw==null)return;
+            if(raw==""){
+                if(!coreRunning)return;
+                raw=Request("snapshot");
+            }
+        }
+        if(raw==lastSnapshot)return;
+        var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+        var res=(Dictionary<string,object>)json.DeserializeObject(Validate(raw));
+        var data=(Dictionary<string,object>)res["data"];
+        live=(bool)res["connected"];coreRunning=(bool)res["running"];
+        p.page=Array.IndexOf(bus,(string)res["tab"]);
+        p.g=json.ConvertToType<float[]>(data["g"]);
+        var names=json.ConvertToType<string[]>(data["names"]);
+        for(int i=0;i<8;i++)slots[i]=names[i]==null?null:new Patch{name=names[i]};
+        selected=res["preset"]==null?-1:(int)res["preset"]-1;
+        string warning=(string)res["warning"];
+        if(warning!=""&&warning!=lastWarning)Note(warning);
+        lastWarning=warning;lastSnapshot=raw;Invalidate();
+#if CLI_TEST
+        File.WriteAllText(Path.Combine(Patch.Dir,"gui-state.json"),raw);
+#endif
+    }
+    void Apply(params string[] args){
+        if(!coreRunning&&local==null)Request("start","--offline");
+        Request(args);Sync(false);
     }
     void Tick(object sender,EventArgs e){
-        if(saveAt!=0&&Environment.TickCount-saveAt>=0)Persist();
         if(note!=""&&Environment.TickCount-expires>=0){note="";Invalidate();}
-        if(live){
-            int state=Audio.State(),v=Audio.Blocks();
-            stall=previous==v?stall+1:0;previous=v;
-            if(state<0||stall>14){Stop();Note(state<0?errors[-state]:"未收到音频，请检查引擎后重新连接。");}
-        }
+        if(Enabled)Safe(()=>Sync(true));
     }
-    void Stop(){if(live)Audio.Disconnect();live=false;Invalidate();}
     void ToggleAudio(){
-        if(live){Stop();Note("已断开。Voicemeeter 已恢复原始信号。");return;}
-        try{
-            Audio.SetPatch(p.g);
-            int rc=Audio.Connect();
-            if(rc!=1){Note(errors[-rc]);return;}
-            previous=stall=0;live=true;Note("路由已接通。关闭本窗口将停止矩阵处理。");
-        }catch(Exception e){Note(e.Message);}
+        Apply(live?"disconnect":"connect");
+        Note(live?"已接通，关闭窗口后后台核心继续运行。":"已断开，核心仍可接收命令。");
     }
-    void Push(){if(undo.Count>=256)undo=new Stack<Patch>(undo.Take(128).Reverse());undo.Push(p.Copy());}
-    void Change(){
-        if(live) Audio.SetPatch(p.g);
-        selected=Array.FindIndex(slots,s=>p.Same(s));saveAt=Environment.TickCount+330;Invalidate();
-    }
-    void Undo(){if(undo.Count>0){p=undo.Pop();Change();Note("已撤销上一步。");}}
     void Store(int i,string name=null){
-        var q=p.Copy();q.name=name??(slots[i]!=null?slots[i].name:"方案 "+(i+1));
-        q.Save(Patch.Slot(i));slots[i]=q;selected=i;
-        Note("已快存 "+(i+1)+"  ·  "+q.name+"    右键名称可重命名");
+        if(name==null)Apply("save",(i+1).ToString());else Apply("save",(i+1).ToString(),name);
+        Note("已快存 "+(i+1)+"  ·  "+slots[i].name+"    右键名称可重命名");
     }
     void Recall(int i){
         if(slots[i]==null){Note("这是空位。点右侧保存图标，存入当前全部路由。");return;}
-        Patch q=Patch.Read(Patch.Slot(i));Push();slots[i]=q;p=q.Copy();Change();selected=i;Note("已调用 "+q.name+"    可用撤销按钮返回");
+        Apply("load",(i+1).ToString());Note("已调用 "+slots[i].name+"    可用撤销按钮返回");
     }
     void Rename(int i){
         if(slots[i]==null)return;
         string s=Ask("预设名称",slots[i].name,24);
-        if(String.IsNullOrWhiteSpace(s))return;
-        var q=slots[i].Copy();q.name=s.Trim();q.Save(Patch.Slot(i));slots[i]=q;Invalidate();
+        if(!String.IsNullOrWhiteSpace(s))Apply("rename",(i+1).ToString(),s.Trim());
     }
     void Files(bool save){
         using(FileDialog f=save?(FileDialog)new SaveFileDialog():new OpenFileDialog()){
@@ -105,8 +114,8 @@ sealed partial class Desk:Form {
             f.DefaultExt="xml";f.RestoreDirectory=true;
             if(save)f.FileName="Matrix-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".xml";
             if(f.ShowDialog(this)!=DialogResult.OK)return;
-            if(save){if(Enumerable.Range(-1,9).Any(i=>String.Equals(f.FileName,Patch.Slot(i),StringComparison.OrdinalIgnoreCase)))throw new IOException("请另取文件名，槽位请用快存按钮。");p.Save(f.FileName);Note("已导出全部路由。");return;}
-            var q=Patch.Read(f.FileName,p);Push();p=q;Change();Note("已载入 "+Path.GetFileName(f.FileName));
+            Apply(save?"export":"import",f.FileName);
+            Note(save?"已导出全部路由。":"已载入 "+Path.GetFileName(f.FileName));
         }
     }
     string Ask(string label,string value,int max){
@@ -122,7 +131,7 @@ sealed partial class Desk:Form {
     }
     void Set(int r,int c,float v){
         int ix=p.Index(r,c);v=Math.Min(1,Math.Max(v,0));if(p.g[ix]==v)return;
-        Push();p.g[ix]=v;Change();
+        Apply("set",bus[p.page],(c+1).ToString(),(r+1).ToString(),(v*100).ToString("0.######",System.Globalization.CultureInfo.InvariantCulture));
     }
     // Hit IDs are shared by painting, mouse input and offline UI tests.
     int Hit(int x,int y){
@@ -139,10 +148,10 @@ sealed partial class Desk:Form {
         if(id==1)ToggleAudio();
         else if(id==5||id==6)Files(id==6);
         else if(id==7){Directory.CreateDirectory(Patch.Dir);Process.Start("explorer.exe","\""+Patch.Dir+"\"");}
-        else if(id>=10&&id<18){p.page=id-10;saveAt=Environment.TickCount+350;note="";}
-        else if(id==40)Undo();
-        else if(id==41){Push();for(int i=0;i<8;i++)for(int j=0;j<8;j++)p.g[p.Index(i,j)]=0;Change();Note("本页所有输出已静音。");}
-        else if(id==42){Push();p.Reset(p.page);Change();Note("本页已恢复一对一直通。");}
+        else if(id>=10&&id<18){Apply("tab",bus[id-10]);note="";}
+        else if(id==40){Apply("undo");Note("已撤销上一步。");}
+        else if(id==41){Apply("clear",bus[p.page]);Note("本页所有输出已静音。");}
+        else if(id==42){Apply("reset",bus[p.page]);Note("本页已恢复一对一直通。");}
         else if(id>=100&&id<164){
             int r=(id-100)/8,c=(id-100)%8;float v=p.g[p.Index(r,c)];
             if(right){
@@ -163,7 +172,7 @@ sealed partial class Desk:Form {
     }
     protected override void OnMouseWheel(MouseEventArgs e){
         base.OnMouseWheel(e);int i=HitAt(e)-100;
-        if(i>=0&&i<64)Set(i/8,i%8,p.g[p.Index(i/8,i%8)]+Math.Sign(e.Delta)*.05f);
+        if(i>=0&&i<64)Safe(()=>Set(i/8,i%8,p.g[p.Index(i/8,i%8)]+Math.Sign(e.Delta)*.05f));
     }
     protected override void OnMouseMove(MouseEventArgs e){
         int i=HitAt(e);if(i==hover)return;hover=i;Cursor=i<0?Cursors.Default:Cursors.Hand;
@@ -208,7 +217,7 @@ sealed partial class Desk:Form {
         Box(224,25,65,24,C(0x213e3a));TextAt("MULTI",224,25,65,24,12,mint,true,true);
         TextAt("Voicemeeter Potato",312,19,224,37,14,grey);
         Box(762,33,9,9,live?mint:warn,4);
-        TextAt(live?"已连接  ·  8 页同时运行":"离线编辑  ·  未接管音频",780,18,172,38,14,live?mint:warn);
+        TextAt(live?"后台已连接  ·  8 页运行":coreRunning?"核心运行  ·  未接通音频":"核心已停止",780,18,172,38,14,live?mint:warn);
         Box(954,18,132,38,live?dim:(hover==1?C(0x86f7de):mint),8);
         TextAt(live?"断开连接":"连接音频",954,18,132,38,15,live?ink:bg,true,true);
         Line(24,74,1086,74,stroke);
@@ -276,24 +285,24 @@ sealed partial class Desk:Form {
         var original=File.ReadAllBytes(Patch.Legacy);
         using(var form=new Desk(true)){
             var p=form.p; if(form.note!="")throw new Exception(form.note+Patch.Legacy);
-            Check(p.Same(form.slots[0])&&p.page==2&&p.g[p.Index(0,4)]==1&&p.g[p.Index(1,5)]==1,"Original import");
+            Check(p.Same(form.local.slots[0])&&p.page==2&&p.g[p.Index(0,4)]==1&&p.g[p.Index(1,5)]==1,"Original import");
             var expected=p.Copy();
             for(int b=0;b<8;b++){
                 form.Act(form.Hit(74+b*100,110),false);
-                Check(form.p.page==b && form.p.Same(expected),"No side effects when changing tabs");
+                Check(form.p.page==b && form.p.g.Zip(expected.g,(aa,bb)=>Math.Abs(aa-bb)<0.000001f).All(x=>x),"No side effects when changing tabs");
                 form.Set(3,0,(b+1)*.07f);expected.g[Patch.Id(b,3,0)]=(b+1)*.07f;
-                Check(form.p.Same(expected),"Tab isolation");
+                Check(form.p.g.Zip(expected.g,(aa,bb)=>Math.Abs(aa-bb)<0.000001f).All(x=>x),"Tab isolation");
             }
             form.Act(form.Hit(74,110),false);form.Act(form.Hit(200,221),false);
             Check(form.p.g[1]==1&&form.p.g[Patch.Id(2,0,4)]==1,"Fan-out");
             form.Act(form.Hit(1040,205),false);
             var q=form.p.Copy();
-            form.Act(form.Hit(925,149),false);Check(form.p.Same(form.slots[0]),"Recall slot 1");
+            form.Act(form.Hit(925,149),false);Check(form.p.Same(form.local.slots[0]),"Recall slot 1");
             form.Act(form.Hit(925,200),false);Check(form.p.Same(q),"Recall slot 2");
             form.Act(42,false);Check(form.p.g[1]==0&&form.p.g[Patch.Id(2,0,4)]==1,"Reset one tab");
             form.Act(40,false);Check(form.p.Same(q),"Undo");
             form.Store(1,"八页测试");Check(File.Exists(Patch.Slot(1)+".bak"),"Backup");
-            form.Persist();Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
+            Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
             form.Recall(0);form.note="";form.slots[1]=null;
             using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/preview.png");}
             Audio.SetPatch(form.p.g);
@@ -310,15 +319,14 @@ sealed partial class Desk:Form {
         }
         if(args.Length>0)return Cli.Main(args);
         bool first;
-        using(var mutex=new System.Threading.Mutex(true,Cli.Gate,out first)){
+        using(var mutex=new System.Threading.Mutex(true,Cli.Gate+".View",out first)){
             if(!first){MessageBox.Show("Matrix 8×8 Multi 已经打开。");return 0;}
-            using(var desk=new Desk(false)){
-                desk.Shown+=(s,e)=>Cli.Listen(desk);
+            try{using(var desk=new Desk(false)){
 #if CLI_TEST
                 desk.ShowInTaskbar=false;desk.Opacity=0;
 #endif
                 Application.Run(desk);
-            }
+            }}catch(Exception ex){MessageBox.Show(ex.Message,"Matrix 8×8");return 1;}
         }
         return 0;
     }
