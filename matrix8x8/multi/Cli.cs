@@ -33,6 +33,9 @@ static class Cli {
   auto sub --source VAIO --hold 15000 --reset 5000 --hz 120 --gain -12
   以推子前的非零电平判定活动。activeMask 表示当前有声的通道，lockMask 表示最近触发原生锁定的通道。
   start                         启动后台核心并接通 Voicemeeter
+  startup status                查看本用户登录启动方式
+  startup tray / window / core  登录时启动托盘、主窗口或纯后台，并自动连接音频
+  startup off                   取消登录启动
   start --offline               启动核心，暂不接通音频，已连接时保持原状
   stop                          断开音频并退出后台核心
   status                        当前核心 PID、预设、连接状态和配置目录
@@ -128,7 +131,7 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
     internal static string Send(string[] args,bool polling=false){
         string cmd=args[0].ToLowerInvariant();
         bool startup=cmd=="connect"||cmd=="start";
-        if(startup&&args.Length!=1&&!(cmd=="start"&&args.Length==2&&args[1]=="--offline"))
+        if(startup&&args.Length!=1&&!(cmd=="start"&&args.Length==2&&(args[1]=="--offline"||args[1]=="--login")))
             return Error("start [--offline] 或 connect",2);
         using(var guard=new Mutex(false,Gate+".Commands")){
             if(!Own(guard,polling?0:10000)){
@@ -186,7 +189,7 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
             }
             if(args.Length==2&&(args[0].Equals("import",StringComparison.OrdinalIgnoreCase)||args[0].Equals("export",StringComparison.OrdinalIgnoreCase)))
                 args[1]=Path.GetFullPath(args[1]);
-            string reply=Send(args);
+            string reply=args[0]=="startup"?Login.Handle(args):Send(args);
             var result=new JavaScriptSerializer().DeserializeObject(reply) as System.Collections.Generic.Dictionary<string,object>;
             Console.WriteLine(reply);
             return (bool)result["ok"]?0:(int)result["code"];

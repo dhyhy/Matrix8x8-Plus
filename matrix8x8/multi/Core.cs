@@ -32,7 +32,17 @@ sealed partial class Session : IDisposable {
         ReadAuto();
         selected=Array.FindIndex(slots,s=>p.Same(s));
     }
+    long loginRetry=-1;
+    internal void ConnectAtLogin(){
+        if(live)return;
+        try{Connect();loginRetry=-1;}
+        catch(InvalidOperationException e){
+            warning=e.Message+" 登录启动正在等待连接。";
+            loginRetry=clock.ElapsedMilliseconds+3000;
+        }
+    }
     internal void CheckAudio(){
+        if(!live&&loginRetry>=0&&clock.ElapsedMilliseconds>=loginRetry)ConnectAtLogin();
         if(!live)return;
         int state=Audio.State(),blocks=Audio.Blocks();
         if(lastBlock!=blocks){lastActivity=Environment.TickCount;lastBlock=blocks;}
@@ -67,6 +77,10 @@ sealed partial class Session : IDisposable {
 
 static class Core {
     public static int Main(string[] args){
+        if(args.Length==2&&args[0]=="--login"&&args[1]=="core"){
+            try{return Cli.Send(new[]{"start","--login"}).StartsWith("{\"ok\":true",StringComparison.Ordinal)?0:1;}
+            catch{return 1;}
+        }
         if(args.Length!=1||args[0]!="--serve")return 2;
         using(var gate=new Mutex(false,Cli.Gate)){
             if(!Cli.Own(gate,0))return 3;

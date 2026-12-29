@@ -8,6 +8,7 @@ Matrix8x8 Plus is an independent Windows routing tool for Voicemeeter Potato. It
 - Eight one-click presets, numeric gain entry, undo, XML import/export and legacy Matrix 8 preset migration.
 - Optional automatic A3 bass fill or preset switching. Multichannel activity locks native playback until sustained silence. The core reads Voicemeeter directly and requires no external meter.
 - A headless audio process with a PowerShell-friendly CLI and optional graphical client. No default keyboard shortcuts.
+- A system tray menu and optional per-user sign-in startup with a visible window, tray only, or the headless core alone.
 
 ## Run
 
@@ -21,7 +22,7 @@ Keep Voicemeeter Potato running and exit other applications using its OUT insert
 .\MatrixCLI.exe status
 ```
 
-Closing the GUI leaves the core running. Use `MatrixCLI.exe stop` to disconnect and exit the core. The storage directory remains Documents\Matrix8x8-Multi for compatibility. Do not run the old and new versions together.
+Closing the window hides it in the tray. Click the tray icon to restore the window. Right-click for startup and exit options. Use `MatrixCLI.exe startup tray` for tray-only startup with audio connection at sign-in, `startup core` for no UI, or `startup off` to remove the startup entry. Use `MatrixCLI.exe stop` to disconnect and exit the core. The storage directory remains Documents\Matrix8x8-Multi for compatibility. Do not run the old and new versions together.
 
 ## Build
 

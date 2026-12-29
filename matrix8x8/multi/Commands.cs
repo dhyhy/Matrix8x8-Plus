@@ -57,11 +57,13 @@ sealed partial class Session {
         object data=null;
         switch(cmd){
             case "start":case "connect":
-                Require(running&&(a.Length==1||(cmd=="start"&&a.Length==2&&a[1]=="--offline")),"start [--offline] 或 connect");
-                if(a.Length==1)Connect();
+                Require(running&&(a.Length==1||(cmd=="start"&&a.Length==2&&(a[1]=="--offline"||a[1]=="--login"))),"start [--offline] 或 connect");
+                if(a.Length==1){loginRetry=-1;Connect();}
+                else if(a[1]=="--login")ConnectAtLogin();
                 break;
             case "disconnect":case "stop":
                 Require(a.Length==1,cmd);
+                if(loginRetry>=0){loginRetry=-1;warning="";}
                 Disconnect();
                 if(cmd=="stop"){exiting=true;running=false;}
                 break;
@@ -143,7 +145,7 @@ sealed partial class Session {
                 CommitCommand(undo.Peek(),-1,true);break;
             default:throw new ArgumentException("未知命令。请运行 MatrixCLI.exe --help");
         }
-        return new {ok=true,command=cmd,running=running,connected=live,corePid=running?(int?)System.Diagnostics.Process.GetCurrentProcess().Id:null,warning=warning,autoMix=AutoStatus(),tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
+        return new {ok=true,command=cmd,running=running,connected=live,waitingForAudio=loginRetry>=0,corePid=running?(int?)System.Diagnostics.Process.GetCurrentProcess().Id:null,warning=warning,autoMix=AutoStatus(),tab=bus[p.page],preset=selected<0?(int?)null:selected+1,data=data};
     }
     internal string HandleCommand(string[] args,bool running){
         try{return new JavaScriptSerializer().Serialize(RunCommand(args,running));}

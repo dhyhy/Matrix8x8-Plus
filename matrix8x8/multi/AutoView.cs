@@ -54,8 +54,11 @@ sealed partial class Desk {
         Box(501,18,245,38,hover==8?C(0x344556):on?C(0x193633):dim,8);
         Box(514,33,8,8,accent,4);
         TextAt("自动上混",531,18,75,38,15,ink,true);
-        TextAt(AutoLabel(),607,18,111,38,13,accent,false,true);
-        TextAt("›",723,15,22,39,20,grey,true);
+        TextAt(AutoLabel(),601,18,108,38,13,accent,false,true);
+        if(hover==9)Box(711,20,33,34,C(0x395363),6);
+        Line(710,25,710,49,C(0x536673));
+        Line(724,31,730,37,hover==9?ink:grey,2);
+        Line(730,37,724,43,hover==9?ink:grey,2);
     }
     sealed class AutoDialog:Form {
         readonly ComboBox mode=new ComboBox(),source=new ComboBox(),native=new ComboBox(),mix=new ComboBox();

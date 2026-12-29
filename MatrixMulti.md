@@ -2,9 +2,24 @@
 
 Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
+## 托盘和开机启动
+
+单击托盘图标打开主窗口，点窗口右上角的 × 收入托盘，音频继续运行。再次打开 Matrix8x8Plus.exe 也能唤回窗口。右键托盘图标可以连接或断开音频、开关自动上混、选择开机启动方式。退出时可只退出界面，或连同音频核心一起停止。
+
+“开机启动”在当前 Windows 用户登录后运行。首次解压不会自行注册。请把整包解压到固定位置再设置。移动程序后，从新目录重新设置一次即可。
+
+| 右键托盘 → 开机启动 | 命令行 | 启动效果 |
+| --- | --- | --- |
+| 只显示托盘图标 | `MatrixCLI.exe startup tray` | 不弹主窗口，托盘可操控 |
+| 显示主窗口 | `MatrixCLI.exe startup window` | 显示窗口和托盘图标 |
+| 仅运行核心 | `MatrixCLI.exe startup core` | 没有窗口或托盘，可随时打开 GUI 或用 CLI 控制 |
+| 关闭 | `MatrixCLI.exe startup off` | 取消下次登录启动，不停止本次运行 |
+
+用 `MatrixCLI.exe startup status` 查看当前设置。三种登录启动模式都会载入上次矩阵和自动上混开关并尝试连接音频。若 Voicemeeter 尚未就绪，约每 3 秒重试，直到首次接通、手动取消等待或退出核心。手动打开 GUI 仍默认先检查路由再连接。请勿同时启动原版 Matrix 8，它也会占用 OUT 接口。
+
 ## 自动上混
 
-首次使用默认关闭。请退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。若旧版 MatrixCore 仍在运行，请先关掉旧版窗口并运行 `MatrixCLI.exe stop`。整包解压后打开 Matrix8x8Plus.exe，点顶部“自动上混”，选好模式和检测来源，点“保存并启用”，检查路由后点“连接音频”。关掉窗口后后台核心继续检测。它直接读取 Voicemeeter，无需安装或运行 VMLevels。
+首次使用默认关闭。退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。若旧版 MatrixCore 仍在运行，可先关掉旧版窗口并运行 `MatrixCLI.exe stop`。整包解压后打开 Matrix8x8Plus.exe。点击顶部“自动上混”文字或状态直接开关，只有右侧箭头进入设置。选好模式和检测来源，点“保存并启用”，检查路由后点“连接音频”。收进托盘后后台核心继续检测。它直接读取 Voicemeeter，无需安装或运行 VMLevels。
 
 **A3 低音补偿** 适合 A3 接后环绕和低音炮的配置。把同一个虚拟输入送到 A1 和 A3，保持 A3 的 IN 4 → OUT 4 为 100%，确认设备的第 4 路为 LFE。无需修改 IN 5 → OUT 1 和 IN 6 → OUT 2，也不用把 IN 1、2 直接连到 OUT 4。启用补偿时，程序将 A3 的左右输入取平均，经 120 Hz 四阶低通后以 −12 dB 混入 OUT 4。补偿随 IN 4 → OUT 4 的增益变化，清零该格也会关掉补偿。原生 LFE 保留，其他输出不变。检测来源只用于判断，实际补偿使用 A3 上混合后的左右输入。请留意同样送到 A3 的其他音源。
 
@@ -57,7 +72,7 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 .\MatrixCLI.exe status
 ```
 
-已有合适配置时，直接运行 `.\MatrixCLI.exe start`。收到成功返回后，可关闭终端，后台音频继续。重复 start 复用现有进程。每次会先检查是否收到了 Voicemeeter 音频回调。运行 `.\MatrixCLI.exe stop` 断开音频并退出核心。核心运行在当前 Windows 用户会话内，没有设置开机自启。
+已有合适配置时，直接运行 `.\MatrixCLI.exe start`。收到成功返回后，可关闭终端，后台音频继续。重复 start 复用现有进程。每次会先检查是否收到了 Voicemeeter 音频回调。运行 `.\MatrixCLI.exe stop` 断开音频并退出核心。普通 start 不修改开机启动设置。
 
 ## 打开图形界面
 

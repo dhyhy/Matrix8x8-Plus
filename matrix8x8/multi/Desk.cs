@@ -30,18 +30,19 @@ sealed partial class Desk:Form {
     string lastSnapshot="",lastWarning="";
     long fileVersion=-1;
     bool coreRunning;
-    public Desk(bool test){
+    public Desk(bool test,string login=null){
         Text="Matrix8x8 Plus    /    Voicemeeter Potato";
         AutoScaleMode=AutoScaleMode.None;BackColor=bg;DoubleBuffered=true;
         StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(802,556);
         var a=Screen.PrimaryScreen.WorkingArea;
         using(var ctx=CreateGraphics())zoom=test?1:Math.Min(ctx.DpiX/96,Math.Min((a.Width-40f)/W,(a.Height-80f)/H));
         ClientSize=new Size((int)(W*zoom),(int)(H*zoom));
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon=GridIcon();
         if(test)local=new Session();
         else Request("start","--offline");
         Sync(false);
         if(!test&&auto.detection!="nonzero"){
+            if(login!=null)throw new InvalidOperationException("已有旧版核心在运行。");
             bool reconnect=live;
             if(MessageBox.Show("当前后台仍在使用旧版活动门限。切换到新版非零检测需要重启 MatrixCore，音频会短暂中断。现在切换吗？选择“否”会保留原后台并退出新版窗口。",
                 "切换检测方式",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes){
@@ -51,10 +52,14 @@ sealed partial class Desk:Form {
             if(reconnect)Request("start");else Request("start","--offline");
             Sync(false);
         }
+        if(!test){
+            if(login!=null){Request("start","--login");Sync(false);}
+            InitTray(login=="tray");
+        }
         timer.Tick+=Tick;timer.Start();
         Resize+=(s,e)=>Invalidate();
         MouseLeave+=(s,e)=>{hover=-1;Invalidate();};
-        FormClosing+=(s,e)=>timer.Stop();
+        FormClosing+=(s,e)=>{if(!e.Cancel)timer.Stop();};
         FormClosed+=(s,e)=>{foreach(var f in fonts.Values)f.Dispose();timer.Dispose();tip.Dispose();};
     }
     void Note(string s){note=s;expires=Environment.TickCount+5500;Invalidate();}
@@ -86,6 +91,7 @@ sealed partial class Desk:Form {
         var data=(Dictionary<string,object>)res["data"];
         if(!res.ContainsKey("autoMix"))throw new InvalidOperationException("请先退出旧版窗口，用 MatrixCLI.exe stop 停止旧版核心，再启动新版。");
         auto=json.ConvertToType<AutoInfo>(res["autoMix"]);live=(bool)res["connected"];coreRunning=(bool)res["running"];
+        waitingForAudio=res.ContainsKey("waitingForAudio")&&(bool)res["waitingForAudio"];
         p.page=Array.IndexOf(bus,(string)res["tab"]);
         p.g=json.ConvertToType<float[]>(data["g"]);
         var names=json.ConvertToType<string[]>(data["names"]);
@@ -105,16 +111,17 @@ sealed partial class Desk:Form {
     void Tick(object sender,EventArgs e){
         if(note!=""&&Environment.TickCount-expires>=0){note="";Invalidate();}
 #if CLI_TEST
-        if(File.Exists(Path.Combine(Patch.Dir,"close-view"))){Close();return;}
+        if(File.Exists(Path.Combine(Patch.Dir,"close-view"))){ExitView(false);return;}
 #endif
         if(Enabled||autoWindow!=null)Safe(()=>{
             Sync(true);
+            RefreshTray();
             if(autoWindow!=null)autoWindow.UpdateStatus(this);
         });
     }
     void ToggleAudio(){
-        Apply(live?"disconnect":"connect");
-        Note(live?"已接通，关闭窗口后后台核心继续运行。":"已断开，核心仍可接收命令。");
+        Apply(live||waitingForAudio?"disconnect":"connect");
+        Note(live?"已接通。关闭窗口后可从托盘重新打开。":"已断开，核心仍可接收命令。");
     }
     void Store(int i,string name=null){
         if(name==null)Apply("save",(i+1).ToString());else Apply("save",(i+1).ToString(),name);
@@ -159,7 +166,7 @@ sealed partial class Desk:Form {
     }
     // Hit IDs are shared by painting, mouse input and offline UI tests.
     int Hit(int x,int y){
-        if(y>=18&&y<57&&x>=501&&x<746)return 8;
+        if(y>=18&&y<57&&x>=501&&x<746)return x>=710?9:8;
         if(auto.settings.enabled&&y>=569&&y<604&&x>=350&&x<820)return 8;
         if(y>=18&&y<57&&x>=954&&x<1086)return 1;
         if(x>=24&&x<824&&y>=88&&y<137)return 10+(x-24)/100;
@@ -172,7 +179,8 @@ sealed partial class Desk:Form {
     }
     void Act(int id,bool right){
         if(id==1)ToggleAudio();
-        else if(id==8)EditAuto();
+        else if(id==8)ToggleAuto();
+        else if(id==9)EditAuto();
         else if(id==5||id==6)Files(id==6);
         else if(id==7){Directory.CreateDirectory(Patch.Dir);Process.Start("explorer.exe","\""+Patch.Dir+"\"");}
         else if(id>=10&&id<18){Apply("tab",bus[id-10]);note="";}
@@ -207,7 +215,8 @@ sealed partial class Desk:Form {
         if(i>=10&&i<18)msg="打开 BUS "+bus[i-10]+"，其他页面继续工作";
         if(i>=200&&i<208)msg=auto.settings.enabled?"手动调用会关闭自动上混，右键重命名":"单击直接调用，右键重命名";
         if(i>=210&&i<218)msg="保存所有总线并覆盖此槽，旧版本保留为 .bak";
-        if(i==8)msg="配置原生锁定、静音解锁、A3 低音补偿或预设切换";
+        if(i==8)msg=auto.settings.enabled?"关闭自动上混":"按上次配置开启自动上混";
+        if(i==9)msg="打开自动上混配置";
         if(i==41)msg="清空本页的所有连线，其他页不变";
         if(i==42)msg="本页恢复原始一对一映射";
         tip.SetToolTip(this,msg);Invalidate();
@@ -246,9 +255,9 @@ sealed partial class Desk:Form {
         TextAt("Voicemeeter Potato",312,19,224,37,14,grey);
         AutoHeader();
         Box(762,33,9,9,live?mint:warn,4);
-        TextAt(live?"后台已连接  ·  8 页运行":coreRunning?"核心运行  ·  未接通音频":"核心已停止",780,18,172,38,14,live?mint:warn);
+        TextAt(live?"后台已连接  ·  8 页运行":waitingForAudio?"等待 Voicemeeter":coreRunning?"核心运行  ·  未接通音频":"核心已停止",780,18,172,38,14,live?mint:warn);
         Box(954,18,132,38,live?dim:(hover==1?C(0x86f7de):mint),8);
-        TextAt(live?"断开连接":"连接音频",954,18,132,38,15,live?ink:bg,true,true);
+        TextAt(live?"断开连接":waitingForAudio?"取消等待":"连接音频",954,18,132,38,15,live?ink:bg,true,true);
         Line(24,74,1086,74,stroke);
         for(int i=0;i<8;i++){
             int x=24+i*100;bool active=p.page==i;
@@ -345,7 +354,12 @@ sealed partial class Desk:Form {
             Check(Patch.Read(Patch.Slot(-1)).Same(q),"Reload");
             form.Recall(0);form.note="";form.slots[1]=null;
             using(var bmp=new Bitmap(W,H))using(var surface=Graphics.FromImage(bmp)){form.OnPaint(new PaintEventArgs(surface,new Rectangle(0,0,W,H)));bmp.Save("obj/preview.png");}
-            form.Apply("auto","sub");
+            Check(form.Hit(709,35)==8&&form.Hit(710,35)==9&&form.Hit(730,35)==9,"Auto split hit targets");
+            form.Act(form.Hit(540,35),false);
+            Check(form.auto.settings.enabled,"Direct enable");
+            form.Act(form.Hit(650,35),false);
+            Check(!form.auto.settings.enabled,"Direct disable");
+            form.Act(8,false);
             form.Act(200,false);
             Check(!form.auto.settings.enabled,"GUI manual recall exits auto");
             form.auto.settings.enabled=true;form.auto.state="stereo";form.auto.route="upmix";form.auto.activeMask=3;
@@ -375,16 +389,23 @@ sealed partial class Desk:Form {
         if(args.Length>0&&args[0]=="--test"){
             try{Tests();return 0;}catch(Exception e){File.WriteAllText("obj/test.log",e.ToString());return 1;}
         }
-        if(args.Length>0)return Cli.Main(args);
+        string login=args.Length==2&&args[0]=="--login"&&(args[1]=="tray"||args[1]=="window")?args[1]:null;
+        if(args.Length>0&&login==null)return Cli.Main(args);
         bool first;
         using(var mutex=new System.Threading.Mutex(true,Cli.Gate+".View",out first)){
-            if(!first){MessageBox.Show("Matrix8x8 Plus 已经打开。");return 0;}
-            try{using(var desk=new Desk(false)){
+            if(!first){
+                if(login==null){
+                    try{using(var open=System.Threading.EventWaitHandle.OpenExisting(Cli.Gate+".Show"))open.Set();}
+                    catch(System.Threading.WaitHandleCannotBeOpenedException){MessageBox.Show("请先关闭旧版 Matrix8x8 Plus 窗口。");}
+                }
+                return 0;
+            }
+            try{using(var desk=new Desk(false,login)){
 #if CLI_TEST
                 desk.ShowInTaskbar=false;desk.Opacity=0;
 #endif
                 Application.Run(desk);
-            }}catch(Exception ex){MessageBox.Show(ex.Message,"Matrix8x8 Plus");return 1;}
+            }}catch(Exception ex){if(login!="tray")MessageBox.Show(ex.Message,"Matrix8x8 Plus");return 1;}
         }
         return 0;
     }

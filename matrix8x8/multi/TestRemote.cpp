@@ -19,7 +19,12 @@ namespace {
     }
 }
 #define API extern "C" long __stdcall
-API VBVMR_Login(){return 0;}
+API VBVMR_Login(){
+    wchar_t dir[1024]={};
+    GetEnvironmentVariableW(L"MATRIX_TEST_DIR",dir,960);
+    wcscat_s(dir,L"\\not-ready");
+    return GetFileAttributesW(dir)==INVALID_FILE_ATTRIBUTES?0:1;
+}
 API VBVMR_Logout(){return 0;}
 API VBVMR_GetVoicemeeterType(long *t){*t=3;return 0;}
 API VBVMR_AudioCallbackRegister(long mode,T_VBVMR_VBAUDIOCALLBACK cb,void*,char*){
