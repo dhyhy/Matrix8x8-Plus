@@ -14,13 +14,14 @@ set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 set "CS=/nologo /optimize+ /platform:x64 /r:System.Xml.Linq.dll /r:System.Web.Extensions.dll"
 set "BASE=matrix8x8\multi\Cli.cs matrix8x8\multi\Patch.cs matrix8x8\multi\Core.cs matrix8x8\multi\Commands.cs"
 set "UI=/r:System.Windows.Forms.dll /r:System.Drawing.dll matrix8x8\multi\Desk.cs"
-"%CSC%" %CS% /target:winexe /main:Desk /out:bin\MatrixMulti.exe %BASE% %UI% || exit /b 1
+"%CSC%" %CS% /target:winexe /main:Desk /out:bin\Matrix8x8Plus.exe %BASE% %UI% || exit /b 1
 "%CSC%" %CS% /target:exe /main:Cli /out:bin\MatrixCLI.exe %BASE% || exit /b 1
 "%CSC%" %CS% /target:winexe /main:Core /out:bin\MatrixCore.exe %BASE% || exit /b 1
-start "" /wait bin\MatrixMulti.exe --test
+start "" /wait bin\Matrix8x8Plus.exe --test
 if errorlevel 1 (type obj\test.log & exit /b 1)
 type obj\test.log
 copy /y MatrixMulti.md bin\Readme.md >nul
+copy /y NOTICE.md bin\NOTICE.md >nul
 "%CSC%" %CS% /define:CLI_TEST /target:winexe /main:Desk /out:obj\TestDesk.exe %BASE% %UI% || exit /b 1
 "%CSC%" %CS% /define:CLI_TEST /target:exe /main:Cli /out:obj\TestCLI.exe %BASE% || exit /b 1
 "%CSC%" %CS% /define:CLI_TEST /target:winexe /main:Core /out:obj\TestCore.exe %BASE% || exit /b 1

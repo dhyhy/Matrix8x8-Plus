@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows.Forms;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -31,7 +31,7 @@ sealed partial class Desk:Form {
     long fileVersion=-1;
     bool coreRunning;
     public Desk(bool test){
-        Text="Matrix 8×8 Multi    /    Voicemeeter Potato";
+        Text="Matrix8x8 Plus    /    Voicemeeter Potato";
         AutoScaleMode=AutoScaleMode.None;BackColor=bg;DoubleBuffered=true;
         StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(802,556);
         var a=Screen.PrimaryScreen.WorkingArea;
@@ -220,8 +220,8 @@ sealed partial class Desk:Form {
         offsetX=(int)((ClientSize.Width-W*zoom)/2);offsetY=(int)((ClientSize.Height-H*zoom)/2);g.TranslateTransform(offsetX,offsetY);g.ScaleTransform(zoom,zoom);g.SmoothingMode=SmoothingMode.AntiAlias;
         g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
         for(int j=0;j<3;j++)for(int i=0;i<3;i++)Box(26+i*11,24+j*11,8,8,(i+j==2||i*j==0&&i+j==1)?mint:dim,2);
-        TextAt("Matrix 8×8",69,16,162,42,25,ink,true);
-        Box(224,25,65,24,C(0x213e3a));TextAt("MULTI",224,25,65,24,12,mint,true,true);
+        TextAt("Matrix8x8",69,16,162,42,25,ink,true);
+        Box(224,25,65,24,C(0x213e3a));TextAt("PLUS",224,25,65,24,12,mint,true,true);
         TextAt("Voicemeeter Potato",312,19,224,37,14,grey);
         Box(762,33,9,9,live?mint:warn,4);
         TextAt(live?"后台已连接  ·  8 页运行":coreRunning?"核心运行  ·  未接通音频":"核心已停止",780,18,172,38,14,live?mint:warn);
@@ -327,13 +327,13 @@ sealed partial class Desk:Form {
         if(args.Length>0)return Cli.Main(args);
         bool first;
         using(var mutex=new System.Threading.Mutex(true,Cli.Gate+".View",out first)){
-            if(!first){MessageBox.Show("Matrix 8×8 Multi 已经打开。");return 0;}
+            if(!first){MessageBox.Show("Matrix8x8 Plus 已经打开。");return 0;}
             try{using(var desk=new Desk(false)){
 #if CLI_TEST
                 desk.ShowInTaskbar=false;desk.Opacity=0;
 #endif
                 Application.Run(desk);
-            }}catch(Exception ex){MessageBox.Show(ex.Message,"Matrix 8×8");return 1;}
+            }}catch(Exception ex){MessageBox.Show(ex.Message,"Matrix8x8 Plus");return 1;}
         }
         return 0;
     }

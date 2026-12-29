@@ -126,7 +126,7 @@ EXPORT int Connect(){
     long t=0;
     if(r!=0){Disconnect();return -2;}
     if(getType(&t)!=0||t!=3){Disconnect();return -3;}
-    char name[64]="Matrix 8x8 Multi";
+    char name[64]="Matrix8x8 Plus";
     if(reg(VBVMR_AUDIOCALLBACK_OUT,callback,nullptr,name)!=0){Disconnect();return -4;}
     registered=true;mixer.init();count=0;state=1;
     if(startVM()!=0){Disconnect();return -5;}

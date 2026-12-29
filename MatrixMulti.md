@@ -1,10 +1,10 @@
-﻿# Matrix 8×8 Multi
+﻿# Matrix8x8 Plus
 
 Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
 ## 直接用 CLI 启动
 
-退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。解压后保持 MatrixCLI.exe、MatrixCore.exe 和 MatrixAudio.dll 在同一目录。MatrixMulti.exe 是可选的图形客户端。无需安装服务或打开窗口。
+退出旧版 MatrixMulti 或原版 Matrix 8，保持 Voicemeeter Potato 运行。解压后保持 MatrixCLI.exe、MatrixCore.exe 和 MatrixAudio.dll 在同一目录。Matrix8x8Plus.exe 是可选的图形客户端。无需安装服务或打开窗口。
 
 在解压目录打开 PowerShell。首次使用可先调低监听音量，检查配置再接通。
 
@@ -20,7 +20,7 @@ Windows 64 位 · Voicemeeter Potato · 八个独立 BUS 标签页
 
 ## 打开图形界面
 
-MatrixMulti.exe 会连接现有核心。若尚无核心，它会启动一个未接通音频的核心。检查设置后可点击“连接音频”。**关掉 GUI 后核心继续运行**，再次打开会同步当前配置。要停止路由，点“断开连接”或使用 CLI 的 disconnect。要退出核心，使用 stop。
+Matrix8x8Plus.exe 会连接现有核心。若尚无核心，它会启动一个未接通音频的核心。检查设置后可点击“连接音频”。**关掉 GUI 后核心继续运行**，再次打开会同步当前配置。要停止路由，点“断开连接”或使用 CLI 的 disconnect。要退出核心，使用 stop。
 
 配置兼容上一版。首次运行若没有 Current.xml，程序会读取“文档\Voicemeeter\Matrix8x8Config.xml”，把原版矩阵放到对应页，其余页直通，并将这套设置存入空的 01 槽。若旧版尚未退出，新版会报接口占用或未响应，以避免两个进程同时修改配置。切回旧版前请先退出新版窗口并执行 stop。
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -21,7 +21,7 @@ static class Cli {
         Gate+="."+suffix;Pipe+="."+suffix;
 #endif
     }
-    const string Help=@"MatrixCLI  •  Matrix 8×8 Multi
+    const string Help=@"MatrixCLI  •  Matrix8x8 Plus
   start                         启动后台核心并接通 Voicemeeter
   start --offline               启动核心，暂不接通音频，已连接时保持原状
   stop                          断开音频并退出后台核心
@@ -140,7 +140,7 @@ BUS 为 A1–A5 或 B1–B3，通道为 1–8，百分比为 0–100。
                     string result;
                     using(var stream=new NamedPipeClientStream(".",Pipe,PipeDirection.InOut,PipeOptions.Asynchronous,TokenImpersonationLevel.Identification)){
                         try{stream.Connect(free?4500:polling?120:1200);}
-                        catch(TimeoutException){throw new IOException(free?"后台核心启动超时。":"接口未响应。请退出旧版 MatrixMulti 或检查后台核心。");}
+                        catch(TimeoutException){throw new IOException(free?"后台核心启动超时。":"接口未响应。请退出旧版 MatrixMulti / Matrix8x8 Plus 或检查后台核心。");}
                         WriteFrame(stream,new JavaScriptSerializer().Serialize(args));
                         result=ReadFrame(stream);
                     }

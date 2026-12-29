@@ -1,22 +1,31 @@
-# Voicemeeter-SDK
-Voicemeeter Remote API + Source Code Examples
+# Matrix8x8 Plus
 
-Voicemeeter Remote API provides a set of functions to control Voicemeeter parameters,  to process audio inside Voicemeeter, to get MIDI messages coming from the Voicemeeter MIDI-Mapping and to control the MacroButtons application. Voicemeeter SDK offers different source code example. example0 is expected to show every functionnalties while other projects are concrete application examples:
+Matrix8x8 Plus is an independent Windows routing tool for Voicemeeter Potato. It is a modified implementation based on the [VB-Audio SDK Matrix 8×8 example](https://github.com/vburel2018/Voicemeeter-SDK/tree/63578cc576380f139bc08c541087a42d1c9ebe38/matrix8x8). It is not an official VB-Audio release.
 
-- Matrix8x8: example of Audio Processing Application offering a 8x8 gain matrix on a selected BUS.
-- vmr_osd: Exemple of Overlay Screen Display Application to show the current gain of the current moving slider.
-- vmr_play: example to use voicemeeter as audio board to playback a stereo sound.
-- vmr_streamer: example of custom Graphic User Interface controlling Voicemeeter.
+**[中文操作说明、命令行和自动化示例](MatrixMulti.md)**
 
-# Compilation Instructions and Documentation
-Voicemeeter API are provided by standard Windows DLL installed with Voicemeeter. It provides 2x DLL for x32 and x64 applications. Linking method is given in the source code example. Compilation instructions are given in source code header and all API specifications are in the PDF document.
+- Eight independent 8×8 BUS matrices run simultaneously. Each input can feed multiple outputs.
+- Eight one-click presets, numeric gain entry, undo, XML import/export and legacy Matrix 8 preset migration.
+- A headless audio process with a PowerShell-friendly CLI and optional graphical client. No default keyboard shortcuts.
 
-# Licensing
-All source code of this SDK is free to use in any kind of project interacting with Voicemeeter through the voicemeeterremote DLL or VBAN protocol. More details in VoicemeeterRemoteAPI.pdf
+## Run
 
-Copyright (c) 2021 Vincent Burel
+Keep Voicemeeter Potato running and exit other applications using its OUT insert. Extract the whole package. The executable names for automation remain unchanged. Start Matrix8x8Plus.exe to edit routes, or use the CLI directly.
 
-# Links
-- Download Voicemeeter: www.voicemeeter.com
-- VBAN Protocol: https://vb-audio.com/Voicemeeter/vban.htm
-- VB-Audio Support page: https://vb-audio.com/Services/support.htm
+```powershell
+.\MatrixCLI.exe start --offline
+.\MatrixCLI.exe list
+.\MatrixCLI.exe get A3
+.\MatrixCLI.exe connect
+.\MatrixCLI.exe status
+```
+
+Closing the GUI leaves the core running. Use `MatrixCLI.exe stop` to disconnect and exit the core. The storage directory remains Documents\Matrix8x8-Multi for compatibility. Do not run the old and new versions together.
+
+## Build
+
+Run `build.cmd` on Windows x64 with Visual Studio C++ x64 build tools, the Windows SDK, .NET Framework 4.8 and PowerShell 7. The build runs isolated DSP, UI and automation tests. Files for distribution are produced in `bin`. The Voicemeeter runtime must be installed separately.
+
+## License and attribution
+
+Read [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) before redistributing. This project uses the upstream **MIT License (with one restriction)**. The software must interact with the VoicemeeterRemote API. Retain the original copyright and permission notice. The SDK terms do not grant a license to redistribute the installed Voicemeeter application or its proprietary runtime as part of this package.
