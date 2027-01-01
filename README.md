@@ -2,7 +2,11 @@
 
 Matrix8x8 Plus is an independent Windows routing tool for Voicemeeter Potato. It is a modified implementation based on the [VB-Audio SDK Matrix 8×8 example](https://github.com/vburel2018/Voicemeeter-SDK/tree/63578cc576380f139bc08c541087a42d1c9ebe38/matrix8x8). It is not an official VB-Audio release.
 
-**[中文操作说明、命令行和自动化示例](MatrixMulti.md)**
+**[Download for Windows x64 · 下载最新版](https://github.com/dhyhy/Matrix8x8-Plus/releases/latest)** · [中文使用说明与 CLI 示例](MatrixMulti.md)
+
+专为 Voicemeeter Potato 设计的八总线路由工具。每条总线都有独立的 8×8 矩阵，支持一键预设、自动上混和后台运行。请先安装 Voicemeeter Potato，再解压完整的 Win64 压缩包。界面和命令行帮助使用中文。
+
+![A3 routing with automatic low-pass bass fill](docs/matrix.png)
 
 - Eight independent 8×8 BUS matrices run simultaneously. Each input can feed multiple outputs.
 - Eight one-click presets, numeric gain entry, undo, XML import/export and legacy Matrix 8 preset migration.
@@ -10,9 +14,18 @@ Matrix8x8 Plus is an independent Windows routing tool for Voicemeeter Potato. It
 - A headless audio process with a PowerShell-friendly CLI and optional graphical client. No default keyboard shortcuts.
 - A system tray menu and optional per-user sign-in startup with a visible window, tray only, or the headless core alone.
 
+<details>
+<summary>Automatic mixing settings · 自动上混设置</summary>
+
+![Automatic mixing controls and channel indicators](docs/automix.png)
+
+</details>
+
 ## Run
 
-Keep Voicemeeter Potato running and exit other applications using its OUT insert. Extract the whole package. The executable names for automation remain unchanged. Start Matrix8x8Plus.exe to edit routes, or use the CLI directly.
+Install [Voicemeeter Potato](https://vb-audio.com/Voicemeeter/potato.htm) separately and keep it running. Exit other applications using its OUT insert, including the original Matrix 8. Extract the entire Win64 ZIP. Start `Matrix8x8Plus.exe`, review the routes, then click **连接音频** to connect. The interface and CLI help are in Chinese.
+
+The CLI can also run the audio core without a window.
 
 ```powershell
 .\MatrixCLI.exe start --offline
